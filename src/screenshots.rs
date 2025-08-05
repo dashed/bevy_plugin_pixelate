@@ -1,13 +1,11 @@
 use bevy::{
     prelude::*,
-    render::view::screenshot::ScreenshotManager,
-    window::PrimaryWindow,
+    render::view::screenshot::{save_to_disk, Screenshot},
 };
 
 pub fn screenshot_on_spacebar(
-    input: Res<Input<KeyCode>>,
-    main_window: Query<Entity, With<PrimaryWindow>>,
-    mut screenshot_manager: ResMut<ScreenshotManager>,
+    mut commands: Commands,
+    input: Res<ButtonInput<KeyCode>>,
     mut counter: Local<u32>,
     // first_pass_image: Res<FirstPassImage>,
     // images: Res<Assets<Image>>,
@@ -15,12 +13,9 @@ pub fn screenshot_on_spacebar(
     if input.just_pressed(KeyCode::Space) {
         let path = format!("./screenshot-{}.png", *counter);
         *counter += 1;
-        screenshot_manager
-            .save_screenshot_to_disk(
-                main_window.single(),
-                path,
-            )
-            .unwrap();
+        commands
+            .spawn(Screenshot::primary_window())
+            .observe(save_to_disk(path));
 
         // dbg!(images.iter().count());
         // for (i, (id, image)) in images.iter().enumerate() {

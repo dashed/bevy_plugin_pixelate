@@ -1,16 +1,17 @@
 use bevy::{
     core_pipeline::{
-        clear_color::ClearColorConfig,
         prepass::{DepthPrepass, NormalPrepass},
+        tonemapping::Tonemapping,
     },
     pbr::{
         ExtendedMaterial, NotShadowCaster,
         NotShadowReceiver, OpaqueRendererMethod,
     },
     prelude::*,
-    render::view::ColorGrading,
+    render::{view::{ColorGrading, ColorGradingGlobal, RenderLayers}, camera::ClearColorConfig},
 };
-use bevy_inspector_egui::quick::WorldInspectorPlugin;
+use bevy_inspector_egui::{bevy_egui::EguiPlugin, quick::WorldInspectorPlugin};
+use bevy::color::Lcha;
 use gen_04_pixels::{
     colors,
     pixelating_plugin::{
@@ -30,6 +31,7 @@ fn main() {
         .add_plugins((
             DefaultPlugins
                 .set(ImagePlugin::default_nearest()),
+            EguiPlugin::default(),
             WorldInspectorPlugin::new(),
         ))
         .add_plugins(PixelatingPlugin)
@@ -46,7 +48,6 @@ fn main() {
                 screenshot_on_spacebar,
             ),
         )
-        .insert_resource(Msaa::Off)
         .run();
 }
 
@@ -54,38 +55,26 @@ fn setup_camera(
     mut commands: Commands,
 ) {
     commands.spawn((
-        Camera3dBundle {
-            camera_3d: Camera3d {
-                clear_color: ClearColorConfig::Custom(
-                    colors::SKY,
-                ),
-                ..default()
-            },
-            camera: Camera {
-              
-                hdr: true,
-                ..default()
-            },
-            transform: Transform::from_translation(
-                Vec3::new(0.0, 10.0, 15.0),
-            )
+        Camera3d::default(),
+        Camera {
+            clear_color: ClearColorConfig::Custom(colors::SKY),
+            hdr: true,
+            ..default()
+        },
+        Transform::from_translation(Vec3::new(0.0, 10.0, 15.0))
             .looking_at(Vec3::new(0., 4., 0.), Vec3::Y),
-            tonemapping: bevy::core_pipeline::tonemapping::Tonemapping::TonyMcMapface,
-            color_grading: ColorGrading {
+        Tonemapping::TonyMcMapface,
+        ColorGrading {
+            global: ColorGradingGlobal {
                 post_saturation: 1.8,
                 ..default()
             },
-            projection: Projection::Orthographic(OrthographicProjection{
-                // near: todo!(),
-                // far: todo!(),
-                // viewport_origin: todo!(),
-                // scaling_mode: todo!(),
-                scale: 0.1,
-                // area: todo!()
-                ..default()
-            }),
             ..default()
         },
+        Projection::Orthographic(OrthographicProjection{
+            scale: 0.1,
+            ..OrthographicProjection::default_3d()
+        }),
         // depth prepass is required for pixelated.wgsl       
         DepthPrepass,
         // normal prepass is required for pixelated.wgsl
@@ -93,6 +82,8 @@ fn setup_camera(
         // PixelatedCamera causes this camera to be used to generate the
         // pixelated scene
         PixelatedCamera,
+        // Disable MSAA for compatibility
+        Msaa::Off,
     ));
 }
 
@@ -115,242 +106,145 @@ fn setup_scene(
 ) {
     // cubes
     commands.spawn((
-        MaterialMeshBundle {
-            mesh: meshes
-                .add(Mesh::from(shape::Cube { size: 1.0 })),
-            transform: Transform::from_xyz(6.0, 4., -20.0),
-            material: pixelated.add(ExtendedMaterial {
-                base: StandardMaterial {
-                    base_color: colors::RED,
-                    // can be used in forward or deferred mode.
-                    opaque_render_method:
-                        OpaqueRendererMethod::Auto,
-                    // in deferred mode, only the PbrInput can be modified (uvs, color and other material properties),
-                    // in forward mode, the output can also be modified after lighting is applied.
-                    // see the fragment shader `extended_material.wgsl` for more info.
-                    // Note: to run in deferred mode, you must also add a `DeferredPrepass` component to the camera and either
-                    // change the above to `OpaqueRendererMethod::Deferred` or add the `DefaultOpaqueRendererMethod` resource.
-                    perceptual_roughness: 1.0,
-                    ..Default::default()
-                },
-                extension: PixelatedExtension {
-                    quantize_steps: 5,
-                },
-            }),
-            ..default()
-        },
+        Mesh3d(meshes.add(Cuboid::new(1.0, 1.0, 1.0))),
+        Transform::from_xyz(6.0, 4., -20.0),
+        MeshMaterial3d(pixelated.add(ExtendedMaterial {
+            base: StandardMaterial {
+                base_color: colors::RED,
+                // can be used in forward or deferred mode.
+                opaque_render_method:
+                    OpaqueRendererMethod::Auto,
+                // in deferred mode, only the PbrInput can be modified (uvs, color and other material properties),
+                // in forward mode, the output can also be modified after lighting is applied.
+                // see the fragment shader `extended_material.wgsl` for more info.
+                // Note: to run in deferred mode, you must also add a `DeferredPrepass` component to the camera and either
+                // change the above to `OpaqueRendererMethod::Deferred` or add the `DefaultOpaqueRendererMethod` resource.
+                perceptual_roughness: 1.0,
+                ..Default::default()
+            },
+            extension: PixelatedExtension {
+                quantize_steps: 5,
+            },
+        })),
         Rotate,
-        pixelated_pass_layer.0,
+        pixelated_pass_layer.0.clone(),
     ));
     commands.spawn((
-        MaterialMeshBundle {
-            mesh: meshes
-                .add(Mesh::from(shape::Cube { size: 2.0 })),
-            transform: Transform::from_xyz(0.0, 0., 0.0),
-            material: pixelated.add(ExtendedMaterial {
-                base: StandardMaterial {
-                    base_color: colors::GREEN,
-                    // can be used in forward or deferred mode.
-                    opaque_render_method:
-                        OpaqueRendererMethod::Auto,
-                    // in deferred mode, only the PbrInput can be modified (uvs, color and other material properties),
-                    // in forward mode, the output can also be modified after lighting is applied.
-                    // see the fragment shader `extended_material.wgsl` for more info.
-                    // Note: to run in deferred mode, you must also add a `DeferredPrepass` component to the camera and either
-                    // change the above to `OpaqueRendererMethod::Deferred` or add the `DefaultOpaqueRendererMethod` resource.
-                    perceptual_roughness: 1.0,
-                    ..Default::default()
-                },
-                extension: PixelatedExtension {
-                    quantize_steps: 15,
-                },
-            }),
-            ..default()
-        },
+        Mesh3d(meshes
+            .add(Cuboid::new(2.0, 2.0, 2.0))),
+        Transform::from_xyz(0.0, 0., 0.0),
+        MeshMaterial3d(pixelated.add(ExtendedMaterial {
+            base: StandardMaterial {
+                base_color: colors::GREEN,
+                // can be used in forward or deferred mode.
+                opaque_render_method:
+                    OpaqueRendererMethod::Auto,
+                // in deferred mode, only the PbrInput can be modified (uvs, color and other material properties),
+                // in forward mode, the output can also be modified after lighting is applied.
+                // see the fragment shader `extended_material.wgsl` for more info.
+                // Note: to run in deferred mode, you must also add a `DeferredPrepass` component to the camera and either
+                // change the above to `OpaqueRendererMethod::Deferred` or add the `DefaultOpaqueRendererMethod` resource.
+                perceptual_roughness: 1.0,
+                ..Default::default()
+            },
+            extension: PixelatedExtension {
+                quantize_steps: 15,
+            },
+        })),
         Rotate,
-        pixelated_pass_layer.0,
+        pixelated_pass_layer.0.clone(),
     ));
     commands.spawn((
-        MaterialMeshBundle {
-            mesh: meshes.add(Mesh::from(shape::Torus {
-                radius: 4.,
-                ring_radius: 2.,
-                // subdivisions_segments: todo!(),
-                // subdivisions_sides: todo!(),
-                ..default()
-            })),
-            transform: Transform::from_xyz(0.0, 0., 0.0),
-            material: pixelated.add(ExtendedMaterial {
-                base: StandardMaterial {
-                    base_color: colors::GREEN,
-                    // can be used in forward or deferred mode.
-                    opaque_render_method:
-                        OpaqueRendererMethod::Auto,
-                    // in deferred mode, only the PbrInput can be modified (uvs, color and other material properties),
-                    // in forward mode, the output can also be modified after lighting is applied.
-                    // see the fragment shader `extended_material.wgsl` for more info.
-                    // Note: to run in deferred mode, you must also add a `DeferredPrepass` component to the camera and either
-                    // change the above to `OpaqueRendererMethod::Deferred` or add the `DefaultOpaqueRendererMethod` resource.
-                    perceptual_roughness: 1.0,
-                    ..Default::default()
-                },
-                extension: PixelatedExtension {
-                    quantize_steps: 15,
-                },
-            }),
-            ..default()
-        },
+        Mesh3d(meshes.add(Torus::new(2., 4.))),
+        Transform::from_xyz(0.0, 0., 0.0),
+        MeshMaterial3d(pixelated.add(ExtendedMaterial {
+            base: StandardMaterial {
+                base_color: colors::GREEN,
+                // can be used in forward or deferred mode.
+                opaque_render_method:
+                    OpaqueRendererMethod::Auto,
+                // in deferred mode, only the PbrInput can be modified (uvs, color and other material properties),
+                // in forward mode, the output can also be modified after lighting is applied.
+                // see the fragment shader `extended_material.wgsl` for more info.
+                // Note: to run in deferred mode, you must also add a `DeferredPrepass` component to the camera and either
+                // change the above to `OpaqueRendererMethod::Deferred` or add the `DefaultOpaqueRendererMethod` resource.
+                perceptual_roughness: 1.0,
+                ..Default::default()
+            },
+            extension: PixelatedExtension {
+                quantize_steps: 15,
+            },
+        })),
         Rotate,
-        pixelated_pass_layer.0,
+        pixelated_pass_layer.0.clone(),
     ));
     commands.spawn((
-        MaterialMeshBundle {
-            mesh: meshes.add(Mesh::from(shape::Cylinder {
-                radius: 2.,
-                height: 4.,
-                ..default()
-            })),
-            transform: Transform::from_xyz(-15.0, 2., 0.0),
-            material: pixelated.add(ExtendedMaterial {
-                base: StandardMaterial {
-                    base_color: colors::SAPPHIRE,
-                    // can be used in forward or deferred mode.
-                    opaque_render_method:
-                        OpaqueRendererMethod::Auto,
-                    // in deferred mode, only the PbrInput can be modified (uvs, color and other material properties),
-                    // in forward mode, the output can also be modified after lighting is applied.
-                    // see the fragment shader `extended_material.wgsl` for more info.
-                    // Note: to run in deferred mode, you must also add a `DeferredPrepass` component to the camera and either
-                    // change the above to `OpaqueRendererMethod::Deferred` or add the `DefaultOpaqueRendererMethod` resource.
-                    perceptual_roughness: 1.0,
-                    emissive: colors::SAPPHIRE,
-                    ..Default::default()
-                },
-                extension: PixelatedExtension {
-                    quantize_steps: 15,
-                },
-            }),
-            ..default()
-        },
+        Mesh3d(meshes.add(Cylinder::new(2., 4.))),
+        Transform::from_xyz(-15.0, 2., 0.0),
+        MeshMaterial3d(pixelated.add(ExtendedMaterial {
+            base: StandardMaterial {
+                base_color: colors::SAPPHIRE,
+                // can be used in forward or deferred mode.
+                opaque_render_method:
+                    OpaqueRendererMethod::Auto,
+                // in deferred mode, only the PbrInput can be modified (uvs, color and other material properties),
+                // in forward mode, the output can also be modified after lighting is applied.
+                // see the fragment shader `extended_material.wgsl` for more info.
+                // Note: to run in deferred mode, you must also add a `DeferredPrepass` component to the camera and either
+                // change the above to `OpaqueRendererMethod::Deferred` or add the `DefaultOpaqueRendererMethod` resource.
+                perceptual_roughness: 1.0,
+                emissive: colors::SAPPHIRE.into(),
+                ..Default::default()
+            },
+            extension: PixelatedExtension {
+                quantize_steps: 15,
+            },
+        })),
         // Rotate,
-        pixelated_pass_layer.0,
+        pixelated_pass_layer.0.clone(),
     ));
     commands.spawn((
-        MaterialMeshBundle {
-            mesh: meshes
-                .add(Mesh::from(shape::Cube { size: 2.0 })),
-            transform: Transform::from_xyz(5.0, 4., -5.0),
-            material: pixelated.add(ExtendedMaterial {
-                base: StandardMaterial {
-                    base_color: colors::RED,
-                    // can be used in forward or deferred mode.
-                    opaque_render_method:
-                        OpaqueRendererMethod::Auto,
-                    // in deferred mode, only the PbrInput can be modified (uvs, color and other material properties),
-                    // in forward mode, the output can also be modified after lighting is applied.
-                    // see the fragment shader `extended_material.wgsl` for more info.
-                    // Note: to run in deferred mode, you must also add a `DeferredPrepass` component to the camera and either
-                    // change the above to `OpaqueRendererMethod::Deferred` or add the `DefaultOpaqueRendererMethod` resource.
-                    perceptual_roughness: 1.0,
-                    ..Default::default()
-                },
-                extension: PixelatedExtension {
-                    quantize_steps: 15,
-                },
-            }),
-            ..default()
-        },
+        Mesh3d(meshes
+            .add(Cuboid::new(2.0, 2.0, 2.0))),
+        Transform::from_xyz(5.0, 4., -5.0),
+        MeshMaterial3d(pixelated.add(ExtendedMaterial {
+            base: StandardMaterial {
+                base_color: colors::RED,
+                // can be used in forward or deferred mode.
+                opaque_render_method:
+                    OpaqueRendererMethod::Auto,
+                // in deferred mode, only the PbrInput can be modified (uvs, color and other material properties),
+                // in forward mode, the output can also be modified after lighting is applied.
+                // see the fragment shader `extended_material.wgsl` for more info.
+                // Note: to run in deferred mode, you must also add a `DeferredPrepass` component to the camera and either
+                // change the above to `OpaqueRendererMethod::Deferred` or add the `DefaultOpaqueRendererMethod` resource.
+                perceptual_roughness: 1.0,
+                ..Default::default()
+            },
+            extension: PixelatedExtension {
+                quantize_steps: 15,
+            },
+        })),
         Rotate,
-        pixelated_pass_layer.0,
+        pixelated_pass_layer.0.clone(),
     ));
 
     for i in 0..10 {
         commands.spawn((
-            MaterialMeshBundle {
-                mesh: meshes.add(Mesh::from(shape::Cube {
-                    size: 2.0,
-                })),
-                transform: Transform::from_xyz(
-                    -8.0,
-                    2. * i as f32 + 0.5,
-                    -4.0,
-                )
-                .with_rotation(
-                    Quat::from_rotation_y(
-                        i as f32 * FRAC_PI_8,
-                    ),
+            Mesh3d(meshes.add(Cuboid::new(2.0, 2.0, 2.0))),
+            Transform::from_xyz(
+                -8.0,
+                2. * i as f32 + 0.5,
+                -4.0,
+            )
+            .with_rotation(
+                Quat::from_rotation_y(
+                    i as f32 * FRAC_PI_8,
                 ),
-                material: pixelated.add(ExtendedMaterial {
-                    base: StandardMaterial {
-                        base_color: colors::LAVENDER,
-                        // can be used in forward or deferred mode.
-                        opaque_render_method:
-                            OpaqueRendererMethod::Auto,
-                        // in deferred mode, only the PbrInput can be modified (uvs, color and other material properties),
-                        // in forward mode, the output can also be modified after lighting is applied.
-                        // see the fragment shader `extended_material.wgsl` for more info.
-                        // Note: to run in deferred mode, you must also add a `DeferredPrepass` component to the camera and either
-                        // change the above to `OpaqueRendererMethod::Deferred` or add the `DefaultOpaqueRendererMethod` resource.
-                        perceptual_roughness: 1.0,
-                        ..Default::default()
-                    },
-                    extension: PixelatedExtension {
-                        quantize_steps: 15,
-                    },
-                }),
-                ..default()
-            },
-            // Rotate,
-            pixelated_pass_layer.0,
-        ));
-    }
-    commands.spawn((
-        MaterialMeshBundle {
-            mesh: meshes.add(Mesh::from(shape::UVSphere {
-                radius: 1.,
-                ..default()
-            })),
-            transform: Transform::from_xyz(6.0, 4., 0.0),
-            material: pixelated.add(ExtendedMaterial {
-                base: StandardMaterial {
-                    base_color: colors::RED,
-                    // can be used in forward or deferred mode.
-                    opaque_render_method:
-                        OpaqueRendererMethod::Auto,
-                    // in deferred mode, only the PbrInput can be modified (uvs, color and other material properties),
-                    // in forward mode, the output can also be modified after lighting is applied.
-                    // see the fragment shader `extended_material.wgsl` for more info.
-                    // Note: to run in deferred mode, you must also add a `DeferredPrepass` component to the camera and either
-                    // change the above to `OpaqueRendererMethod::Deferred` or add the `DefaultOpaqueRendererMethod` resource.
-                    perceptual_roughness: 1.0,
-                    ..Default::default()
-                },
-                extension: PixelatedExtension {
-                    quantize_steps: 5,
-                },
-            }),
-            ..default()
-        },
-        Rotate,
-        pixelated_pass_layer.0,
-    ));
-
-    commands.spawn((
-        MaterialMeshBundle {
-            mesh: meshes.add(
-                Mesh::try_from(shape::Plane {
-                    size: 30.,
-                    subdivisions: 1,
-                })
-                .unwrap(),
             ),
-            transform: Transform::from_xyz(0.0, 0.0, 0.0)
-                .with_rotation(Quat::from_rotation_y(
-                    FRAC_PI_4,
-                )),
-            material: pixelated.add(ExtendedMaterial {
+            MeshMaterial3d(pixelated.add(ExtendedMaterial {
                 base: StandardMaterial {
-                    base_color: colors::BASE,
+                    base_color: colors::LAVENDER,
                     // can be used in forward or deferred mode.
                     opaque_render_method:
                         OpaqueRendererMethod::Auto,
@@ -365,24 +259,77 @@ fn setup_scene(
                 extension: PixelatedExtension {
                     quantize_steps: 15,
                 },
-            }),
-            // material: materials.add(StandardMaterial {
-            //     base_color: colors::FLAMINGO,
-            //     // can be used in forward or deferred mode.
-            //     opaque_render_method:
-            //         OpaqueRendererMethod::Auto,
-            //     // in deferred mode, only the PbrInput can be modified (uvs, color and other material properties),
-            //     // in forward mode, the output can also be modified after lighting is applied.
-            //     // see the fragment shader `extended_material.wgsl` for more info.
-            //     // Note: to run in deferred mode, you must also add a `DeferredPrepass` component to the camera and either
-            //     // change the above to `OpaqueRendererMethod::Deferred` or add the `DefaultOpaqueRendererMethod` resource.
-            //     perceptual_roughness: 1.0,
-            //     ..Default::default()
-            // }),
-            ..default()
-        },
+            })),
+            // Rotate,
+            pixelated_pass_layer.0.clone(),
+        ));
+    }
+    commands.spawn((
+        Mesh3d(meshes.add(Sphere::new(1.).mesh().uv(32, 18))),
+        Transform::from_xyz(6.0, 4., 0.0),
+        MeshMaterial3d(pixelated.add(ExtendedMaterial {
+            base: StandardMaterial {
+                base_color: colors::RED,
+                // can be used in forward or deferred mode.
+                opaque_render_method:
+                    OpaqueRendererMethod::Auto,
+                // in deferred mode, only the PbrInput can be modified (uvs, color and other material properties),
+                // in forward mode, the output can also be modified after lighting is applied.
+                // see the fragment shader `extended_material.wgsl` for more info.
+                // Note: to run in deferred mode, you must also add a `DeferredPrepass` component to the camera and either
+                // change the above to `OpaqueRendererMethod::Deferred` or add the `DefaultOpaqueRendererMethod` resource.
+                perceptual_roughness: 1.0,
+                ..Default::default()
+            },
+            extension: PixelatedExtension {
+                quantize_steps: 5,
+            },
+        })),
+        Rotate,
+        pixelated_pass_layer.0.clone(),
+    ));
+
+    commands.spawn((
+        Mesh3d(meshes.add(
+            Plane3d::default().mesh().size(30., 30.)
+        )),
+        Transform::from_xyz(0.0, 0.0, 0.0)
+            .with_rotation(Quat::from_rotation_y(
+                FRAC_PI_4,
+            )),
+        MeshMaterial3d(pixelated.add(ExtendedMaterial {
+            base: StandardMaterial {
+                base_color: colors::BASE,
+                // can be used in forward or deferred mode.
+                opaque_render_method:
+                    OpaqueRendererMethod::Auto,
+                // in deferred mode, only the PbrInput can be modified (uvs, color and other material properties),
+                // in forward mode, the output can also be modified after lighting is applied.
+                // see the fragment shader `extended_material.wgsl` for more info.
+                // Note: to run in deferred mode, you must also add a `DeferredPrepass` component to the camera and either
+                // change the above to `OpaqueRendererMethod::Deferred` or add the `DefaultOpaqueRendererMethod` resource.
+                perceptual_roughness: 1.0,
+                ..Default::default()
+            },
+            extension: PixelatedExtension {
+                quantize_steps: 15,
+            },
+        })),
+        // material: materials.add(StandardMaterial {
+        //     base_color: colors::FLAMINGO,
+        //     // can be used in forward or deferred mode.
+        //     opaque_render_method:
+        //         OpaqueRendererMethod::Auto,
+        //     // in deferred mode, only the PbrInput can be modified (uvs, color and other material properties),
+        //     // in forward mode, the output can also be modified after lighting is applied.
+        //     // see the fragment shader `extended_material.wgsl` for more info.
+        //     // Note: to run in deferred mode, you must also add a `DeferredPrepass` component to the camera and either
+        //     // change the above to `OpaqueRendererMethod::Deferred` or add the `DefaultOpaqueRendererMethod` resource.
+        //     perceptual_roughness: 1.0,
+        //     ..Default::default()
+        // }),
         // ShadowR
-        pixelated_pass_layer.0,
+        pixelated_pass_layer.0.clone(),
     ));
 
     let parallax_material =
@@ -415,19 +362,14 @@ fn setup_scene(
             },
         });
     commands.spawn((
-        MaterialMeshBundle {
-            transform: Transform::from_xyz(0.0, 4.0, -10.0),
-            mesh: meshes.add(
-                // NOTE: for normal maps and depth maps to work, the mesh
-                // needs tangents generated.
-                Mesh::from(shape::Cube { size: 4.0 })
-                    .with_generated_tangents()
-                    .unwrap(),
-            ),
-            material: parallax_material.clone(),
-            ..default()
-        },
-        pixelated_pass_layer.0,
+        Transform::from_xyz(0.0, 4.0, -10.0),
+        Mesh3d(meshes.add(
+            // NOTE: for normal maps and depth maps to work, the mesh
+            // needs tangents generated.
+            Cuboid::new(4.0, 4.0, 4.0),
+        )),
+        MeshMaterial3d(parallax_material.clone()),
+        pixelated_pass_layer.0.clone(),
         Rotate,
     ));
 
@@ -439,49 +381,41 @@ fn setup_scene(
             4.0,
             (i as f32 * 3.) - 15.,
         );
-        let light_color = Color::Lcha {
+        let light_color = Color::Lcha(Lcha {
             lightness: 1.,
             chroma: 1.,
             hue: 360. / 10. * i as f32,
             alpha: 1.,
-        };
+        });
         commands
-            .spawn(PointLightBundle {
-                transform,
-                point_light: PointLight {
-                    // intensity: (),
-                    // range: (),
+            .spawn((
+                PointLight {
+                    intensity: 35_000.0,  // Reduced from 1M lumens for mixed objects scene
+                    range: 100.,
                     color: light_color,
                     shadows_enabled: true,
+                    affects_lightmapped_mesh_diffuse: true,
                     ..default()
                 },
-                ..default()
-            })
+                transform,
+                RenderLayers::from_layers(&[0, 1]),
+            ))
             .with_children(|parent| {
                 parent.spawn((
-                    MaterialMeshBundle {
-                        mesh: meshes.add(
-                            Mesh::try_from(
-                                shape::UVSphere {
-                                    radius: 0.5,
-                                    ..default()
-                                },
-                            )
-                            .unwrap(),
-                        ),
+                    Mesh3d(meshes.add(
+                        Sphere::new(0.5).mesh().uv(32, 18)
+                    )),
 
-                        material: materials.add(
-                            StandardMaterial {
-                                base_color: light_color,
-                                unlit: true,
-                                ..Default::default()
-                            },
-                        ),
-                        ..default()
-                    },
+                    MeshMaterial3d(materials.add(
+                        StandardMaterial {
+                            base_color: light_color,
+                            unlit: true,
+                            ..Default::default()
+                        },
+                    )),
                     NotShadowCaster,
                     NotShadowReceiver,
-                    pixelated_pass_layer.0,
+                    pixelated_pass_layer.0.clone(),
                 ));
             });
     }
@@ -489,14 +423,16 @@ fn setup_scene(
     commands.insert_resource(AmbientLight {
         color: Color::WHITE,
         brightness: 0.2,
+        affects_lightmapped_meshes: true,
     });
-    commands.spawn(DirectionalLightBundle {
-        directional_light: DirectionalLight {
+    commands.spawn((
+        DirectionalLight {
             illuminance: 10000.,
             shadows_enabled: true,
+            affects_lightmapped_mesh_diffuse: true,
             ..default()
         },
-        transform: Transform {
+        Transform {
             translation: Vec3::new(0.0, 20.0, 0.0),
             rotation: Quat::from_rotation_x(-PI / 4.)
                 + Quat::from_rotation_z(-PI),
@@ -511,6 +447,6 @@ fn setup_scene(
         //     ..default()
         // }
         // .into(),
-        ..default()
-    });
+        RenderLayers::from_layers(&[0, 1]),
+    ));
 }

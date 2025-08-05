@@ -1,20 +1,22 @@
 use bevy::{
+    core_pipeline::{
+        prepass::{DepthPrepass, NormalPrepass},
+        tonemapping::Tonemapping,
+    },
     pbr::ExtendedMaterial,
     prelude::*,
-    render::{render_resource::{
-        Extent3d, TextureDimension, TextureFormat,
-    }, view::ColorGrading}, core_pipeline::{clear_color::ClearColorConfig, prepass::{DepthPrepass, NormalPrepass}},
+    render::{
+        camera::ClearColorConfig,
+        render_asset::RenderAssetUsages,
+        render_resource::{Extent3d, TextureDimension, TextureFormat},
+        view::{ColorGrading, ColorGradingGlobal, RenderLayers},
+    },
 };
-use bevy_inspector_egui::quick::WorldInspectorPlugin;
+use bevy_inspector_egui::{bevy_egui::EguiPlugin, quick::WorldInspectorPlugin};
 use gen_04_pixels::{
     colors,
-    pixelating_plugin::{
-        PixelatedCamera, PixelatedPassLayer,
-        PixelatingPlugin,
-    },
-    rotators::{
-        circle_rotator_system, rotator_system, light_rotator_system,
-    },
+    pixelating_plugin::{PixelatedCamera, PixelatedPassLayer, PixelatingPlugin},
+    rotators::{circle_rotator_system, light_rotator_system, rotator_system},
     screenshots::screenshot_on_spacebar,
     PixelatedExtension,
 };
@@ -23,8 +25,8 @@ use std::f32::consts::PI;
 fn main() {
     App::new()
         .add_plugins((
-            DefaultPlugins
-                .set(ImagePlugin::default_nearest()),
+            DefaultPlugins.set(ImagePlugin::default_nearest()),
+            EguiPlugin::default(),
             WorldInspectorPlugin::new(),
         ))
         .add_plugins(PixelatingPlugin)
@@ -39,7 +41,6 @@ fn main() {
                 rotate,
             ),
         )
-        .insert_resource(Msaa::Off)
         .run();
 }
 
@@ -54,14 +55,7 @@ fn setup(
     mut images: ResMut<Assets<Image>>,
     // mut materials: ResMut<Assets<StandardMaterial>>,
     pixelated_pass_layer: Res<PixelatedPassLayer>,
-    mut pixelated: ResMut<
-        Assets<
-            ExtendedMaterial<
-                StandardMaterial,
-                PixelatedExtension,
-            >,
-        >,
-    >,
+    mut pixelated: ResMut<Assets<ExtendedMaterial<StandardMaterial, PixelatedExtension>>>,
 ) {
     // let debug_material = materials.add(StandardMaterial {
     //     base_color_texture: Some(
@@ -73,118 +67,97 @@ fn setup(
     let debug_material = pixelated.add(ExtendedMaterial {
         base: StandardMaterial {
             // base_color: colors::RED,
-            base_color_texture: Some(
-                images.add(uv_debug_texture()),
-            ),
+            base_color_texture: Some(images.add(uv_debug_texture())),
             perceptual_roughness: 1.0,
             ..Default::default()
         },
-        extension: PixelatedExtension {
-            quantize_steps: 5,
-        },
+        extension: PixelatedExtension { quantize_steps: 5 },
     });
     let shapes = [
-        meshes.add(shape::Cube::default().into()),
-        meshes.add(shape::Box::default().into()),
-        meshes.add(shape::Capsule::default().into()),
-        meshes.add(shape::Torus::default().into()),
-        meshes.add(shape::Cylinder::default().into()),
-        meshes.add(
-            shape::Icosphere::default().try_into().unwrap(),
-        ),
-        meshes.add(shape::UVSphere::default().into()),
+        meshes.add(Cuboid::default()),
+        meshes.add(Cuboid::new(1.0, 2.0, 1.0)),
+        meshes.add(Capsule3d::default()),
+        meshes.add(Torus::default()),
+        meshes.add(Cylinder::default()),
+        meshes.add(Sphere::default().mesh().ico(5).unwrap()),
+        meshes.add(Sphere::default().mesh().uv(32, 18)),
     ];
 
     let num_shapes = shapes.len();
 
     for (i, shape) in shapes.into_iter().enumerate() {
         commands.spawn((
-            MaterialMeshBundle {
-                mesh: shape,
-                material: debug_material.clone(),
-                transform: Transform::from_xyz(
-                    -X_EXTENT / 2.
-                        + i as f32
-                            / (num_shapes - 1) as f32
-                            * X_EXTENT,
-                    2.0,
-                    0.0,
-                )
-                .with_rotation(
-                    Quat::from_rotation_x(-PI / 4.),
-                ),
-                ..default()
-            },
+            Mesh3d(shape),
+            MeshMaterial3d(debug_material.clone()),
+            Transform::from_xyz(
+                -X_EXTENT / 2. + i as f32 / (num_shapes - 1) as f32 * X_EXTENT,
+                2.0,
+                0.0,
+            )
+            .with_rotation(Quat::from_rotation_x(-PI / 4.)),
             Shape,
-            pixelated_pass_layer.0
+            pixelated_pass_layer.0.clone(),
         ));
     }
 
-    commands.spawn(PointLightBundle {
-        point_light: PointLight {
-            intensity: 4500.0,
+    commands.spawn((
+        PointLight {
+            intensity: 700_000.0, // Reduced from 1M lumens for better indoor lighting
             range: 100.,
             shadows_enabled: true,
+            affects_lightmapped_mesh_diffuse: true,
             ..default()
         },
-        transform: Transform::from_xyz(8.0, 16.0, 8.0),
-        ..default()
-    });
+        Transform::from_xyz(8.0, 16.0, 8.0),
+        RenderLayers::from_layers(&[0, 1]), // Bevy 0.14: no more all(), explicitly list layers
+    ));
 
     // ground plane
-    commands.spawn((MaterialMeshBundle {
-        mesh: meshes
-            .add(shape::Plane::from_size(50.0).into()),
-        material: pixelated.add(ExtendedMaterial {
+    commands.spawn((
+        Mesh3d(meshes.add(Plane3d::default().mesh().size(50.0, 50.0))),
+        MeshMaterial3d(pixelated.add(ExtendedMaterial {
             base: StandardMaterial {
                 base_color: colors::BASE,
                 perceptual_roughness: 1.0,
                 ..Default::default()
             },
-            extension: PixelatedExtension {
-                quantize_steps: 15,
-            },
-        }),
-        ..default()
-    }, pixelated_pass_layer.0));
+            extension: PixelatedExtension { quantize_steps: 15 },
+        })),
+        pixelated_pass_layer.0.clone(),
+    ));
 
     commands.spawn((
-        Camera3dBundle {
-            camera_3d: Camera3d {
-                clear_color: ClearColorConfig::Custom(
-                    colors::SKY,
-                ),
-                ..default()
-            }, 
-            camera: Camera {
-                hdr: true,
-                ..default()
-            },
-            transform: Transform::from_xyz(0.0, 6., 12.0)
+        Camera3d::default(),
+        Camera {
+            clear_color: ClearColorConfig::Custom(colors::SKY),
+            hdr: true,
+            ..default()
+        },
+        Transform::from_xyz(0.0, 6., 12.0)
             .looking_at(Vec3::new(0., 1., 0.), Vec3::Y),
-            tonemapping: bevy::core_pipeline::tonemapping::Tonemapping::TonyMcMapface,
-            color_grading: ColorGrading {
+        Tonemapping::TonyMcMapface,
+        ColorGrading {
+            global: ColorGradingGlobal {
                 post_saturation: 1.2,
                 ..default()
             },
             ..default()
         },
-        // depth prepass is required for pixelated.wgsl       
+        // depth prepass is required for pixelated.wgsl
         DepthPrepass,
         // normal prepass is required for pixelated.wgsl
         NormalPrepass,
         // PixelatedCamera causes this camera to be used to generate the
         // pixelated scene
         PixelatedCamera,
+        // Disable MSAA for compatibility
+        Msaa::Off,
     ));
 }
 
-fn rotate(
-    mut query: Query<&mut Transform, With<Shape>>,
-    time: Res<Time>,
-) {
+fn rotate(mut query: Query<&mut Transform, With<Shape>>, time: Res<Time>) {
     for mut transform in &mut query {
-        transform.rotate_y(time.delta_seconds() / 2.);
+        transform.rotate_y(time.delta_secs() / 2.);
     }
 }
 
@@ -193,18 +166,14 @@ fn uv_debug_texture() -> Image {
     const TEXTURE_SIZE: usize = 8;
 
     let mut palette: [u8; 32] = [
-        255, 102, 159, 255, 255, 159, 102, 255, 236, 255,
-        102, 255, 121, 255, 102, 255, 102, 255, 198, 255,
-        102, 198, 255, 255, 121, 102, 255, 255, 236, 102,
-        255, 255,
+        255, 102, 159, 255, 255, 159, 102, 255, 236, 255, 102, 255, 121, 255, 102, 255, 102, 255,
+        198, 255, 102, 198, 255, 255, 121, 102, 255, 255, 236, 102, 255, 255,
     ];
 
-    let mut texture_data =
-        [0; TEXTURE_SIZE * TEXTURE_SIZE * 4];
+    let mut texture_data = [0; TEXTURE_SIZE * TEXTURE_SIZE * 4];
     for y in 0..TEXTURE_SIZE {
         let offset = TEXTURE_SIZE * y * 4;
-        texture_data[offset..(offset + TEXTURE_SIZE * 4)]
-            .copy_from_slice(&palette);
+        texture_data[offset..(offset + TEXTURE_SIZE * 4)].copy_from_slice(&palette);
         palette.rotate_right(4);
     }
 
@@ -217,6 +186,6 @@ fn uv_debug_texture() -> Image {
         TextureDimension::D2,
         &texture_data,
         TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
     )
 }
-

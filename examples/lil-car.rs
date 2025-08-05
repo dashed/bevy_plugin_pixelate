@@ -1,18 +1,19 @@
 use bevy::{
     core_pipeline::{
-        clear_color::ClearColorConfig,
         prepass::{DepthPrepass, NormalPrepass},
+        tonemapping::Tonemapping,
     },
     pbr::{
         ExtendedMaterial, NotShadowCaster,
         NotShadowReceiver,
     },
     prelude::*,
-    render::view::ColorGrading, gltf::GltfNode,
+    render::{view::{ColorGrading, ColorGradingGlobal, RenderLayers}, camera::ClearColorConfig},
 };
+use bevy::color::Lcha;
 use bevy_asset_loader::{asset_collection::AssetCollection, loading_state::{LoadingStateAppExt, LoadingState, config::ConfigureLoadingState}};
-use bevy_inspector_egui::quick::WorldInspectorPlugin;
-use bevy_scene_hook::{HookedSceneBundle,HookPlugin, SceneHook};
+use bevy_inspector_egui::{bevy_egui::EguiPlugin, quick::WorldInspectorPlugin};
+use bevy_scene_hook::{HookedSceneRoot, HookPlugin, SceneHook};
 use gen_04_pixels::{
     colors,
     pixelating_plugin::{
@@ -32,6 +33,7 @@ fn main() {
         .add_plugins((
             DefaultPlugins
                 .set(ImagePlugin::default_nearest()),
+            EguiPlugin::default(),
             WorldInspectorPlugin::new(),
             HookPlugin
         ))
@@ -45,8 +47,7 @@ fn main() {
                 screenshot_on_spacebar,
             ),
         )
-        .insert_resource(Msaa::Off)
-        .add_state::<MyStates>()
+        .init_state::<MyStates>()
         .add_loading_state(
             LoadingState::new(MyStates::AssetLoading)
                 .continue_to_state(MyStates::Next)
@@ -58,8 +59,6 @@ fn main() {
 
 #[derive(AssetCollection, Resource)]
 struct CarAssets {
-    #[asset(path = "car-kit/taxi.glb#Node0")]
-    taxi: Handle<GltfNode>,
     #[asset(path = "car-kit/taxi.glb#Scene0")]
     taxi_scene: Handle<Scene>,
 }
@@ -77,38 +76,26 @@ fn setup_camera(
     mut commands: Commands,
 ) {
     commands.spawn((
-        Camera3dBundle {
-            camera_3d: Camera3d {
-                clear_color: ClearColorConfig::Custom(
-                    colors::SKY,
-                ),
-                ..default()
-            },
-            camera: Camera {
-              
-                hdr: true,
-                ..default()
-            },
-            transform: Transform::from_translation(
-                Vec3::new(0.0, 10.0, 15.0),
-            )
+        Camera3d::default(),
+        Camera {
+            clear_color: ClearColorConfig::Custom(colors::SKY),
+            hdr: true,
+            ..default()
+        },
+        Transform::from_translation(Vec3::new(0.0, 10.0, 15.0))
             .looking_at(Vec3::new(0., 4., 0.), Vec3::Y),
-            tonemapping: bevy::core_pipeline::tonemapping::Tonemapping::TonyMcMapface,
-            color_grading: ColorGrading {
+        Tonemapping::TonyMcMapface,
+        ColorGrading {
+            global: ColorGradingGlobal {
                 post_saturation: 1.8,
                 ..default()
             },
-            projection: Projection::Orthographic(OrthographicProjection{
-                // near: todo!(),
-                // far: todo!(),
-                // viewport_origin: todo!(),
-                // scaling_mode: todo!(),
-                scale: 0.1,
-                // area: todo!()
-                ..default()
-            }),
             ..default()
         },
+        Projection::Orthographic(OrthographicProjection{
+            scale: 0.1,
+            ..OrthographicProjection::default_3d()
+        }),
         // depth prepass is required for pixelated.wgsl       
         DepthPrepass,
         // normal prepass is required for pixelated.wgsl
@@ -116,6 +103,8 @@ fn setup_camera(
         // PixelatedCamera causes this camera to be used to generate the
         // pixelated scene
         PixelatedCamera,
+        // Disable MSAA for compatibility
+        Msaa::Off,
     ));
 }
 
@@ -124,7 +113,6 @@ fn setup_camera(
 fn setup_scene(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
-    materials: Res<Assets<StandardMaterial>>,
     mut pixelated: ResMut<
         Assets<
             ExtendedMaterial<
@@ -133,58 +121,41 @@ fn setup_scene(
             >,
         >,
     >,
-    asset_server: Res<AssetServer>,
     pixelated_pass_layer: Res<PixelatedPassLayer>,
-    nodes: Res<Assets<GltfNode>>,
     cars: Res<CarAssets>
 ) {
     commands.spawn((
-        MaterialMeshBundle {
-            mesh: meshes.add(
-                Mesh::try_from(shape::Plane {
-                    size: 30.,
-                    subdivisions: 1,
-                })
-                .unwrap(),
-            ),
-            transform: Transform::from_xyz(0.0, 0.0, 0.0)
-                .with_rotation(Quat::from_rotation_y(
-                    FRAC_PI_4,
-                )),
-            material: pixelated.add(ExtendedMaterial {
-                base: StandardMaterial {
-                    base_color: colors::BASE,
-                    perceptual_roughness: 1.0,
-                    ..Default::default()
-                },
-                extension: PixelatedExtension {
-                    quantize_steps: 15,
-                },
-            }),
-            ..default()
-        },
-        pixelated_pass_layer.0,
+        Mesh3d(meshes.add(Plane3d::default().mesh().size(30., 30.))),
+        Transform::from_xyz(0.0, 0.0, 0.0)
+            .with_rotation(Quat::from_rotation_y(FRAC_PI_4)),
+        MeshMaterial3d(pixelated.add(ExtendedMaterial {
+            base: StandardMaterial {
+                base_color: colors::BASE,
+                perceptual_roughness: 1.0,
+                ..Default::default()
+            },
+            extension: PixelatedExtension {
+                quantize_steps: 15,
+            },
+        })),
+        pixelated_pass_layer.0.clone(),
     ));
     // cubes
     commands.spawn((
-        MaterialMeshBundle {
-            mesh: meshes
-                .add(Mesh::from(shape::Cube { size: 1.0 })),
-            transform: Transform::from_xyz(6.0, 4., -20.0),
-            material: pixelated.add(ExtendedMaterial {
-                base: StandardMaterial {
-                    base_color: colors::RED,
-                    perceptual_roughness: 1.0,
-                    ..Default::default()
-                },
-                extension: PixelatedExtension {
-                    quantize_steps: 5,
-                },
-            }),
-            ..default()
-        },
+        Mesh3d(meshes.add(Cuboid::new(1.0, 1.0, 1.0))),
+        Transform::from_xyz(6.0, 4., -20.0),
+        MeshMaterial3d(pixelated.add(ExtendedMaterial {
+            base: StandardMaterial {
+                base_color: colors::RED,
+                perceptual_roughness: 1.0,
+                ..Default::default()
+            },
+            extension: PixelatedExtension {
+                quantize_steps: 5,
+            },
+        })),
         Rotate,
-        pixelated_pass_layer.0,
+        pixelated_pass_layer.0.clone(),
     ));
     // commands.spawn((SceneBundle {
     //     scene: cars.taxi_scene.clone(),
@@ -196,39 +167,23 @@ fn setup_scene(
     // }, pixelated_pass_layer.0));
     let layer = pixelated_pass_layer.0.clone();
    
-    commands.spawn((HookedSceneBundle {
-        scene: SceneBundle {
-            scene: cars.taxi_scene.clone(),
-            transform: Transform::from_xyz(0.,0.,0.,)
-                .with_rotation(Quat::from_rotation_y(
-                    -FRAC_PI_4,
-                )),
-            ..default()
+    commands.spawn((
+        HookedSceneRoot {
+            scene: SceneRoot(cars.taxi_scene.clone()),
+            hook: SceneHook::new(move |entity, cmds| {
+                // only operate on entities with a material component
+                let Some(_) = entity.get::<MeshMaterial3d<StandardMaterial>>() else {
+                    return;
+                };
+                cmds.insert(layer.clone());
+            }),
         },
-        hook: SceneHook::new(move |entity, cmds| {
-            // only operate on entities with a `Handle<StandardMaterial>`.
-            let Some(_) = entity.get::<Handle<StandardMaterial>>() else {
-                return;
-            };
-            cmds.insert(layer);
-            // cmds.insert();
-            // materials;
-            // let std_material = mats.get(mat).expect("we should already have checked to see if there is a standardmaterial on this entity");
-            // mats;
-            
-            // match entity.get::<Name>().map(|t|t.as_str()) {
-            //     // Some("Pile") => cmds.insert(Pile(PileType::Drawing)),
-            //     // Some("Card") => cmds.insert(Card),
-            //     name => {
-            //         dbg!(name);
-                    
-            //         cmds
-            //     }
-            // };
-        }),
-    },
-    CircleRotate
-));
+        Transform::from_xyz(0.,0.,0.,)
+            .with_rotation(Quat::from_rotation_y(
+                -FRAC_PI_4,
+            )),
+        CircleRotate
+    ));
 // let taxi: Handle<GltfNode> = asset_server.load("car-kit/taxi.glb#Node0");
 // let taxi = nodes.get(&cars.taxi).expect("a taxi");
 // dbg!(&taxi);
@@ -263,49 +218,38 @@ fn setup_lights(
             4.0,
             (i as f32 * 3.) - 15.,
         );
-        let light_color = Color::Lcha {
+        let light_color = Color::Lcha(Lcha {
             lightness: 1.,
             chroma: 1.,
             hue: 360. / 10. * i as f32,
             alpha: 1.,
-        };
+        });
         commands
-            .spawn(PointLightBundle {
-                transform,
-                point_light: PointLight {
-                    // intensity: (),
-                    // range: (),
+            .spawn((
+                PointLight {
+                    intensity: 30_000.0,  // Reduced from 1M lumens for colorful car scene
+                    range: 100.,
                     color: light_color,
                     shadows_enabled: true,
+                    affects_lightmapped_mesh_diffuse: true,
                     ..default()
                 },
-                ..default()
-            })
+                transform,
+                RenderLayers::from_layers(&[0, 1]),
+            ))
             .with_children(|parent| {
                 parent.spawn((
-                    MaterialMeshBundle {
-                        mesh: meshes.add(
-                            Mesh::try_from(
-                                shape::UVSphere {
-                                    radius: 0.5,
-                                    ..default()
-                                },
-                            )
-                            .unwrap(),
-                        ),
-
-                        material: materials.add(
-                            StandardMaterial {
-                                base_color: light_color,
-                                unlit: true,
-                                ..Default::default()
-                            },
-                        ),
-                        ..default()
-                    },
+                    Mesh3d(meshes.add(Sphere::new(0.5).mesh().uv(32, 18))),
+                    MeshMaterial3d(materials.add(
+                        StandardMaterial {
+                            base_color: light_color,
+                            unlit: true,
+                            ..Default::default()
+                        },
+                    )),
                     NotShadowCaster,
                     NotShadowReceiver,
-                    pixelated_pass_layer.0,
+                    pixelated_pass_layer.0.clone(),
                 ));
             });
     }
@@ -313,14 +257,16 @@ fn setup_lights(
     commands.insert_resource(AmbientLight {
         color: Color::WHITE,
         brightness: 0.2,
+        affects_lightmapped_meshes: true,
     });
-    commands.spawn(DirectionalLightBundle {
-        directional_light: DirectionalLight {
+    commands.spawn((
+        DirectionalLight {
             illuminance: 10000.,
             shadows_enabled: true,
+            affects_lightmapped_mesh_diffuse: true,
             ..default()
         },
-        transform: Transform {
+        Transform {
             translation: Vec3::new(0.0, 20.0, 0.0),
             rotation: Quat::from_rotation_x(-PI / 4.)
                 + Quat::from_rotation_z(-PI),
@@ -335,7 +281,7 @@ fn setup_lights(
         //     ..default()
         // }
         // .into(),
-        ..default()
-    });
+        RenderLayers::from_layers(&[0, 1]),
+    ));
 }
 
