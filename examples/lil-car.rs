@@ -12,7 +12,7 @@ use bevy::{
 };
 use bevy::color::Lcha;
 use bevy_asset_loader::{asset_collection::AssetCollection, loading_state::{LoadingStateAppExt, LoadingState, config::ConfigureLoadingState}};
-use bevy_inspector_egui::quick::WorldInspectorPlugin;
+use bevy_inspector_egui::{bevy_egui::EguiPlugin, quick::WorldInspectorPlugin};
 use bevy_scene_hook::{HookedSceneRoot, HookPlugin, SceneHook};
 use gen_04_pixels::{
     colors,
@@ -33,6 +33,7 @@ fn main() {
         .add_plugins((
             DefaultPlugins
                 .set(ImagePlugin::default_nearest()),
+            EguiPlugin::default(),
             WorldInspectorPlugin::new(),
             HookPlugin
         ))

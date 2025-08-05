@@ -10,7 +10,7 @@ use bevy::{
     prelude::*,
     render::{view::{ColorGrading, ColorGradingGlobal, RenderLayers}, camera::ClearColorConfig},
 };
-use bevy_inspector_egui::quick::WorldInspectorPlugin;
+use bevy_inspector_egui::{bevy_egui::EguiPlugin, quick::WorldInspectorPlugin};
 use bevy::color::Lcha;
 use gen_04_pixels::{
     colors,
@@ -31,6 +31,7 @@ fn main() {
         .add_plugins((
             DefaultPlugins
                 .set(ImagePlugin::default_nearest()),
+            EguiPlugin::default(),
             WorldInspectorPlugin::new(),
         ))
         .add_plugins(PixelatingPlugin)
