@@ -3,7 +3,7 @@ use bevy::{
     prelude::*,
     render::{render_resource::{
         Extent3d, TextureDimension, TextureFormat,
-    }, view::ColorGrading, camera::ClearColorConfig, render_asset::RenderAssetUsages}, core_pipeline::{prepass::{DepthPrepass, NormalPrepass}},
+    }, view::{ColorGrading, RenderLayers}, camera::ClearColorConfig, render_asset::RenderAssetUsages}, core_pipeline::{prepass::{DepthPrepass, NormalPrepass}},
 };
 use bevy_inspector_egui::quick::WorldInspectorPlugin;
 use gen_04_pixels::{
@@ -120,16 +120,19 @@ fn setup(
         ));
     }
 
-    commands.spawn(PointLightBundle {
-        point_light: PointLight {
-            intensity: 4500.0,
-            range: 100.,
-            shadows_enabled: true,
+    commands.spawn((
+        PointLightBundle {
+            point_light: PointLight {
+                intensity: 1_000_000.0,  // Updated for Bevy 0.13 lighting defaults
+                range: 100.,
+                shadows_enabled: true,
+                ..default()
+            },
+            transform: Transform::from_xyz(8.0, 16.0, 8.0),
             ..default()
         },
-        transform: Transform::from_xyz(8.0, 16.0, 8.0),
-        ..default()
-    });
+        RenderLayers::all(), // Bevy 0.13: lights now default to layer(0) only, need all() for pixelated layer(1)
+    ));
 
     // ground plane
     commands.spawn((MaterialMeshBundle {
