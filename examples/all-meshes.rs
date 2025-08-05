@@ -1,5 +1,8 @@
 use bevy::{
-    core_pipeline::prepass::{DepthPrepass, NormalPrepass},
+    core_pipeline::{
+        prepass::{DepthPrepass, NormalPrepass},
+        tonemapping::Tonemapping,
+    },
     pbr::ExtendedMaterial,
     prelude::*,
     render::{
@@ -37,7 +40,6 @@ fn main() {
                 rotate,
             ),
         )
-        .insert_resource(Msaa::Off)
         .run();
 }
 
@@ -84,68 +86,57 @@ fn setup(
 
     for (i, shape) in shapes.into_iter().enumerate() {
         commands.spawn((
-            MaterialMeshBundle {
-                mesh: shape,
-                material: debug_material.clone(),
-                transform: Transform::from_xyz(
-                    -X_EXTENT / 2. + i as f32 / (num_shapes - 1) as f32 * X_EXTENT,
-                    2.0,
-                    0.0,
-                )
-                .with_rotation(Quat::from_rotation_x(-PI / 4.)),
-                ..default()
-            },
+            Mesh3d(shape),
+            MeshMaterial3d(debug_material.clone()),
+            Transform::from_xyz(
+                -X_EXTENT / 2. + i as f32 / (num_shapes - 1) as f32 * X_EXTENT,
+                2.0,
+                0.0,
+            )
+            .with_rotation(Quat::from_rotation_x(-PI / 4.)),
             Shape,
             pixelated_pass_layer.0.clone(),
         ));
     }
 
     commands.spawn((
-        PointLightBundle {
-            point_light: PointLight {
-                intensity: 700_000.0, // Reduced from 1M lumens for better indoor lighting
-                range: 100.,
-                shadows_enabled: true,
-                ..default()
-            },
-            transform: Transform::from_xyz(8.0, 16.0, 8.0),
+        PointLight {
+            intensity: 700_000.0, // Reduced from 1M lumens for better indoor lighting
+            range: 100.,
+            shadows_enabled: true,
             ..default()
         },
+        Transform::from_xyz(8.0, 16.0, 8.0),
         RenderLayers::from_layers(&[0, 1]), // Bevy 0.14: no more all(), explicitly list layers
     ));
 
     // ground plane
     commands.spawn((
-        MaterialMeshBundle {
-            mesh: meshes.add(Plane3d::default().mesh().size(50.0, 50.0)),
-            material: pixelated.add(ExtendedMaterial {
-                base: StandardMaterial {
-                    base_color: colors::BASE,
-                    perceptual_roughness: 1.0,
-                    ..Default::default()
-                },
-                extension: PixelatedExtension { quantize_steps: 15 },
-            }),
-            ..default()
-        },
+        Mesh3d(meshes.add(Plane3d::default().mesh().size(50.0, 50.0))),
+        MeshMaterial3d(pixelated.add(ExtendedMaterial {
+            base: StandardMaterial {
+                base_color: colors::BASE,
+                perceptual_roughness: 1.0,
+                ..Default::default()
+            },
+            extension: PixelatedExtension { quantize_steps: 15 },
+        })),
         pixelated_pass_layer.0.clone(),
     ));
 
     commands.spawn((
-        Camera3dBundle {
-            camera: Camera {
-                hdr: true,
-                clear_color: ClearColorConfig::Custom(colors::SKY),
-                ..default()
-            },
-            transform: Transform::from_xyz(0.0, 6., 12.0)
-                .looking_at(Vec3::new(0., 1., 0.), Vec3::Y),
-            tonemapping: bevy::core_pipeline::tonemapping::Tonemapping::TonyMcMapface,
-            color_grading: ColorGrading {
-                global: ColorGradingGlobal {
-                    post_saturation: 1.2,
-                    ..default()
-                },
+        Camera3d::default(),
+        Camera {
+            clear_color: ClearColorConfig::Custom(colors::SKY),
+            hdr: true,
+            ..default()
+        },
+        Transform::from_xyz(0.0, 6., 12.0)
+            .looking_at(Vec3::new(0., 1., 0.), Vec3::Y),
+        Tonemapping::TonyMcMapface,
+        ColorGrading {
+            global: ColorGradingGlobal {
+                post_saturation: 1.2,
                 ..default()
             },
             ..default()
@@ -157,12 +148,14 @@ fn setup(
         // PixelatedCamera causes this camera to be used to generate the
         // pixelated scene
         PixelatedCamera,
+        // Disable MSAA for compatibility
+        Msaa::Off,
     ));
 }
 
 fn rotate(mut query: Query<&mut Transform, With<Shape>>, time: Res<Time>) {
     for mut transform in &mut query {
-        transform.rotate_y(time.delta_seconds() / 2.);
+        transform.rotate_y(time.delta_secs() / 2.);
     }
 }
 

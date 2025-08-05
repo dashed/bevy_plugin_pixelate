@@ -1,5 +1,7 @@
 use crate::PixelatedExtension;
 use bevy::{
+    core_pipeline::tonemapping::Tonemapping,
+    image::ImageSampler,
     pbr::{
         ExtendedMaterial, NotShadowCaster,
         NotShadowReceiver,
@@ -11,7 +13,6 @@ use bevy::{
             Extent3d, TextureDescriptor, TextureDimension,
             TextureFormat, TextureUsages,
         },
-        texture::ImageSampler,
         view::RenderLayers,
     },
 };
@@ -99,28 +100,25 @@ fn setup(
     // should change.
     // ex: doesn't really need to be a PbrBundle.
     commands.spawn((
-        PbrBundle {
-            mesh: meshes.add(Rectangle::new(16. * 1.5, 9. * 1.5)),
-            material: materials.add(StandardMaterial {
-                base_color_texture: Some(image_handle),
-                unlit: true,
-                ..default()
-            }),
-            transform: Transform::from_xyz(0., 0., 0.),
+        Mesh3d(meshes.add(Rectangle::new(16. * 1.5, 9. * 1.5))),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color_texture: Some(image_handle),
+            unlit: true,
             ..default()
-        },
+        })),
+        Transform::from_xyz(0., 0., 0.),
         NotShadowCaster,
         NotShadowReceiver,
         MainPassDisplay,
     ));
 
     // The main pass camera.
-    commands.spawn(Camera3dBundle {
-        transform: Transform::from_xyz(0.0, 0.0, 15.0)
+    commands.spawn((
+        Camera3d::default(),
+        Transform::from_xyz(0.0, 0.0, 15.0)
             .looking_at(Vec3::ZERO, Vec3::Y),
-        tonemapping: bevy::core_pipeline::tonemapping::Tonemapping::TonyMcMapface,
-        ..default()
-    });
+        Tonemapping::TonyMcMapface,
+    ));
 }
 
 // Turns any user-supplied camera (labelled with `PixelatedCamera`)

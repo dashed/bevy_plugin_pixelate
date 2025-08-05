@@ -9,8 +9,8 @@ pub fn rotator_system(
     mut query: Query<&mut Transform, With<Rotate>>,
 ) {
     for mut transform in &mut query {
-        transform.rotate_x(1.5 * time.delta_seconds());
-        transform.rotate_z(1.3 * time.delta_seconds());
+        transform.rotate_x(1.5 * time.delta_secs());
+        transform.rotate_z(1.3 * time.delta_secs());
     }
 }
 
@@ -20,12 +20,12 @@ pub fn light_rotator_system(
 ) {
     for mut transform in &mut query {
         transform.translation = Transform::from_xyz(
-            (time.elapsed_seconds()
+            (time.elapsed_secs()
                 + transform.translation.z / 1.)
                 .sin()
                 * 10.0,
             4.0,
-            transform.translation.z, // (time.elapsed_seconds() / 1.).cos() * 10.0,
+            transform.translation.z, // (time.elapsed_secs() / 1.).cos() * 10.0,
         )
         .translation;
     }
@@ -40,15 +40,15 @@ pub fn circle_rotator_system(
 ) {
     for mut transform in &mut query {
         let trans = Transform::from_xyz(
-            (time.elapsed_seconds() + 1. / 1.).sin() * 10.0,
+            (time.elapsed_secs() + 1. / 1.).sin() * 10.0,
             0.0,
-            (time.elapsed_seconds() + 1. / 1.).cos() * 10.0,
+            (time.elapsed_secs() + 1. / 1.).cos() * 10.0,
         );
         // trans.tan
         transform.translation = Transform::from_xyz(
-            (time.elapsed_seconds() / 1.).sin() * 10.0,
+            (time.elapsed_secs() / 1.).sin() * 10.0,
             0.0,
-            (time.elapsed_seconds() / 1.).cos() * 10.0,
+            (time.elapsed_secs() / 1.).cos() * 10.0,
         )
         .translation;
         // gizmos.sphere(
@@ -61,7 +61,7 @@ pub fn circle_rotator_system(
         *transform = transform
             .looking_at(trans.translation, Vec3::Y);
         // .with_rotation(Quat::from_rotation_y(
-        //     (time.elapsed_seconds() / 1.).sin() * 10.0,
+        //     (time.elapsed_secs() / 1.).sin() * 10.0,
         // ));
     }
 }

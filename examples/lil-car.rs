@@ -1,6 +1,7 @@
 use bevy::{
     core_pipeline::{
         prepass::{DepthPrepass, NormalPrepass},
+        tonemapping::Tonemapping,
     },
     pbr::{
         ExtendedMaterial, NotShadowCaster,
@@ -45,7 +46,6 @@ fn main() {
                 screenshot_on_spacebar,
             ),
         )
-        .insert_resource(Msaa::Off)
         .init_state::<MyStates>()
         .add_loading_state(
             LoadingState::new(MyStates::AssetLoading)
@@ -77,40 +77,26 @@ fn setup_camera(
     mut commands: Commands,
 ) {
     commands.spawn((
-        Camera3dBundle {
-            camera_3d: Camera3d {
-                ..default()
-            },
-            camera: Camera {
-                clear_color: ClearColorConfig::Custom(
-                    colors::SKY,
-                ),
-                hdr: true,
-                ..default()
-            },
-            transform: Transform::from_translation(
-                Vec3::new(0.0, 10.0, 15.0),
-            )
-            .looking_at(Vec3::new(0., 4., 0.), Vec3::Y),
-            tonemapping: bevy::core_pipeline::tonemapping::Tonemapping::TonyMcMapface,
-            color_grading: ColorGrading {
-                global: ColorGradingGlobal {
-                    post_saturation: 1.8,
-                    ..default()
-                },
-                ..default()
-            },
-            projection: Projection::Orthographic(OrthographicProjection{
-                // near: todo!(),
-                // far: todo!(),
-                // viewport_origin: todo!(),
-                // scaling_mode: todo!(),
-                scale: 0.1,
-                // area: todo!()
-                ..default()
-            }),
+        Camera3d::default(),
+        Camera {
+            clear_color: ClearColorConfig::Custom(colors::SKY),
+            hdr: true,
             ..default()
         },
+        Transform::from_translation(Vec3::new(0.0, 10.0, 15.0))
+            .looking_at(Vec3::new(0., 4., 0.), Vec3::Y),
+        Tonemapping::TonyMcMapface,
+        ColorGrading {
+            global: ColorGradingGlobal {
+                post_saturation: 1.8,
+                ..default()
+            },
+            ..default()
+        },
+        Projection::Orthographic(OrthographicProjection{
+            scale: 0.1,
+            ..OrthographicProjection::default_3d()
+        }),
         // depth prepass is required for pixelated.wgsl       
         DepthPrepass,
         // normal prepass is required for pixelated.wgsl
@@ -118,6 +104,8 @@ fn setup_camera(
         // PixelatedCamera causes this camera to be used to generate the
         // pixelated scene
         PixelatedCamera,
+        // Disable MSAA for compatibility
+        Msaa::Off,
     ));
 }
 
@@ -141,46 +129,35 @@ fn setup_scene(
     cars: Res<CarAssets>
 ) {
     commands.spawn((
-        MaterialMeshBundle {
-            mesh: meshes.add(
-                Plane3d::default().mesh().size(30., 30.)
-            ),
-            transform: Transform::from_xyz(0.0, 0.0, 0.0)
-                .with_rotation(Quat::from_rotation_y(
-                    FRAC_PI_4,
-                )),
-            material: pixelated.add(ExtendedMaterial {
-                base: StandardMaterial {
-                    base_color: colors::BASE,
-                    perceptual_roughness: 1.0,
-                    ..Default::default()
-                },
-                extension: PixelatedExtension {
-                    quantize_steps: 15,
-                },
-            }),
-            ..default()
-        },
+        Mesh3d(meshes.add(Plane3d::default().mesh().size(30., 30.))),
+        Transform::from_xyz(0.0, 0.0, 0.0)
+            .with_rotation(Quat::from_rotation_y(FRAC_PI_4)),
+        MeshMaterial3d(pixelated.add(ExtendedMaterial {
+            base: StandardMaterial {
+                base_color: colors::BASE,
+                perceptual_roughness: 1.0,
+                ..Default::default()
+            },
+            extension: PixelatedExtension {
+                quantize_steps: 15,
+            },
+        })),
         pixelated_pass_layer.0.clone(),
     ));
     // cubes
     commands.spawn((
-        MaterialMeshBundle {
-            mesh: meshes
-                .add(Cuboid::new(1.0, 1.0, 1.0)),
-            transform: Transform::from_xyz(6.0, 4., -20.0),
-            material: pixelated.add(ExtendedMaterial {
-                base: StandardMaterial {
-                    base_color: colors::RED,
-                    perceptual_roughness: 1.0,
-                    ..Default::default()
-                },
-                extension: PixelatedExtension {
-                    quantize_steps: 5,
-                },
-            }),
-            ..default()
-        },
+        Mesh3d(meshes.add(Cuboid::new(1.0, 1.0, 1.0))),
+        Transform::from_xyz(6.0, 4., -20.0),
+        MeshMaterial3d(pixelated.add(ExtendedMaterial {
+            base: StandardMaterial {
+                base_color: colors::RED,
+                perceptual_roughness: 1.0,
+                ..Default::default()
+            },
+            extension: PixelatedExtension {
+                quantize_steps: 5,
+            },
+        })),
         Rotate,
         pixelated_pass_layer.0.clone(),
     ));
@@ -269,35 +246,26 @@ fn setup_lights(
         });
         commands
             .spawn((
-                PointLightBundle {
-                    transform,
-                    point_light: PointLight {
-                        intensity: 30_000.0,  // Reduced from 1M lumens for colorful car scene
-                        range: 100.,
-                        color: light_color,
-                        shadows_enabled: true,
-                        ..default()
-                    },
+                PointLight {
+                    intensity: 30_000.0,  // Reduced from 1M lumens for colorful car scene
+                    range: 100.,
+                    color: light_color,
+                    shadows_enabled: true,
                     ..default()
                 },
+                transform,
                 RenderLayers::from_layers(&[0, 1]),
             ))
             .with_children(|parent| {
                 parent.spawn((
-                    MaterialMeshBundle {
-                        mesh: meshes.add(
-                            Sphere::new(0.5).mesh().uv(32, 18)
-                        ),
-
-                        material: materials.add(
-                            StandardMaterial {
-                                base_color: light_color,
-                                unlit: true,
-                                ..Default::default()
-                            },
-                        ),
-                        ..default()
-                    },
+                    Mesh3d(meshes.add(Sphere::new(0.5).mesh().uv(32, 18))),
+                    MeshMaterial3d(materials.add(
+                        StandardMaterial {
+                            base_color: light_color,
+                            unlit: true,
+                            ..Default::default()
+                        },
+                    )),
                     NotShadowCaster,
                     NotShadowReceiver,
                     pixelated_pass_layer.0.clone(),
@@ -310,29 +278,26 @@ fn setup_lights(
         brightness: 0.2,
     });
     commands.spawn((
-        DirectionalLightBundle {
-            directional_light: DirectionalLight {
-                illuminance: 10000.,
-                shadows_enabled: true,
-                ..default()
-            },
-            transform: Transform {
-                translation: Vec3::new(0.0, 20.0, 0.0),
-                rotation: Quat::from_rotation_x(-PI / 4.)
-                    + Quat::from_rotation_z(-PI),
-                ..default()
-            },
-            // The default cascade config is designed to handle large scenes.
-            // As this example has a much smaller world, we can tighten the shadow
-            // bounds for better visual quality.
-            // cascade_shadow_config: CascadeShadowConfigBuilder {
-            //     first_cascade_far_bound: 4.0,
-            //     maximum_distance: 1000.0,
-            //     ..default()
-            // }
-            // .into(),
+        DirectionalLight {
+            illuminance: 10000.,
+            shadows_enabled: true,
             ..default()
         },
+        Transform {
+            translation: Vec3::new(0.0, 20.0, 0.0),
+            rotation: Quat::from_rotation_x(-PI / 4.)
+                + Quat::from_rotation_z(-PI),
+            ..default()
+        },
+        // The default cascade config is designed to handle large scenes.
+        // As this example has a much smaller world, we can tighten the shadow
+        // bounds for better visual quality.
+        // cascade_shadow_config: CascadeShadowConfigBuilder {
+        //     first_cascade_far_bound: 4.0,
+        //     maximum_distance: 1000.0,
+        //     ..default()
+        // }
+        // .into(),
         RenderLayers::from_layers(&[0, 1]),
     ));
 }
