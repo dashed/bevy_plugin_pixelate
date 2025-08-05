@@ -3,7 +3,7 @@ use bevy::{
     prelude::*,
     render::{render_resource::{
         Extent3d, TextureDimension, TextureFormat,
-    }, view::ColorGrading}, core_pipeline::{clear_color::ClearColorConfig, prepass::{DepthPrepass, NormalPrepass}},
+    }, view::ColorGrading, camera::ClearColorConfig, render_asset::RenderAssetUsages}, core_pipeline::{prepass::{DepthPrepass, NormalPrepass}},
 };
 use bevy_inspector_egui::quick::WorldInspectorPlugin;
 use gen_04_pixels::{
@@ -84,15 +84,15 @@ fn setup(
         },
     });
     let shapes = [
-        meshes.add(shape::Cube::default().into()),
-        meshes.add(shape::Box::default().into()),
-        meshes.add(shape::Capsule::default().into()),
-        meshes.add(shape::Torus::default().into()),
-        meshes.add(shape::Cylinder::default().into()),
+        meshes.add(Cuboid::default()),
+        meshes.add(Cuboid::new(1.0, 2.0, 1.0)),
+        meshes.add(Capsule3d::default()),
+        meshes.add(Torus::default()),
+        meshes.add(Cylinder::default()),
         meshes.add(
-            shape::Icosphere::default().try_into().unwrap(),
+            Sphere::default().mesh().ico(5).unwrap(),
         ),
-        meshes.add(shape::UVSphere::default().into()),
+        meshes.add(Sphere::default().mesh().uv(32, 18)),
     ];
 
     let num_shapes = shapes.len();
@@ -134,7 +134,7 @@ fn setup(
     // ground plane
     commands.spawn((MaterialMeshBundle {
         mesh: meshes
-            .add(shape::Plane::from_size(50.0).into()),
+            .add(Plane3d::default().mesh().size(50.0, 50.0)),
         material: pixelated.add(ExtendedMaterial {
             base: StandardMaterial {
                 base_color: colors::BASE,
@@ -150,14 +150,11 @@ fn setup(
 
     commands.spawn((
         Camera3dBundle {
-            camera_3d: Camera3d {
+            camera: Camera {
+                hdr: true,
                 clear_color: ClearColorConfig::Custom(
                     colors::SKY,
                 ),
-                ..default()
-            }, 
-            camera: Camera {
-                hdr: true,
                 ..default()
             },
             transform: Transform::from_xyz(0.0, 6., 12.0)
@@ -217,6 +214,7 @@ fn uv_debug_texture() -> Image {
         TextureDimension::D2,
         &texture_data,
         TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
     )
 }
 

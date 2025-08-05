@@ -100,9 +100,7 @@ fn setup(
     // ex: doesn't really need to be a PbrBundle.
     commands.spawn((
         PbrBundle {
-            mesh: meshes.add(Mesh::from(shape::Quad::new(
-                Vec2::new(16., 9.) * 1.5,
-            ))),
+            mesh: meshes.add(Rectangle::new(16. * 1.5, 9. * 1.5)),
             material: materials.add(StandardMaterial {
                 base_color_texture: Some(image_handle),
                 unlit: true,

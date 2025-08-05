@@ -1,5 +1,3 @@
-use std::f32::consts::FRAC_PI_4;
-
 use bevy::prelude::*;
 
 #[derive(Component)]
@@ -39,7 +37,6 @@ pub struct CircleRotate;
 pub fn circle_rotator_system(
     time: Res<Time>,
     mut query: Query<&mut Transform, With<CircleRotate>>,
-    mut gizmos: Gizmos,
 ) {
     for mut transform in &mut query {
         let trans = Transform::from_xyz(
@@ -47,10 +44,6 @@ pub fn circle_rotator_system(
             0.0,
             (time.elapsed_seconds() + 1. / 1.).cos() * 10.0,
         );
-
-        let z2 = trans.translation.x / trans.translation.z;
-        let tangent =
-            Vec3::new(1., 0., z2).normalize().abs();
         // trans.tan
         transform.translation = Transform::from_xyz(
             (time.elapsed_seconds() / 1.).sin() * 10.0,
