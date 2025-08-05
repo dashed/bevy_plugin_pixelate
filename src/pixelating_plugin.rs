@@ -1,5 +1,6 @@
 use crate::PixelatedExtension;
 use bevy::{
+    core_pipeline::tonemapping::Tonemapping,
     pbr::{
         ExtendedMaterial, NotShadowCaster,
         NotShadowReceiver,
@@ -11,9 +12,9 @@ use bevy::{
             Extent3d, TextureDescriptor, TextureDimension,
             TextureFormat, TextureUsages,
         },
-        texture::ImageSampler,
         view::RenderLayers,
     },
+    image::ImageSampler,
 };
 
 /// add PixelatedCamera to your 3d camera to
@@ -99,30 +100,25 @@ fn setup(
     // should change.
     // ex: doesn't really need to be a PbrBundle.
     commands.spawn((
-        PbrBundle {
-            mesh: meshes.add(Mesh::from(shape::Quad::new(
-                Vec2::new(16., 9.) * 1.5,
-            ))),
-            material: materials.add(StandardMaterial {
-                base_color_texture: Some(image_handle),
-                unlit: true,
-                ..default()
-            }),
-            transform: Transform::from_xyz(0., 0., 0.),
+        Mesh3d(meshes.add(Plane3d::default().mesh().size(16.0 * 1.5, 9.0 * 1.5))),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color_texture: Some(image_handle),
+            unlit: true,
             ..default()
-        },
+        })),
+        Transform::from_xyz(0., 0., 0.),
         NotShadowCaster,
         NotShadowReceiver,
         MainPassDisplay,
     ));
 
     // The main pass camera.
-    commands.spawn(Camera3dBundle {
-        transform: Transform::from_xyz(0.0, 0.0, 15.0)
+    commands.spawn((
+        Camera3d::default(),
+        Transform::from_xyz(0.0, 0.0, 15.0)
             .looking_at(Vec3::ZERO, Vec3::Y),
-        tonemapping: bevy::core_pipeline::tonemapping::Tonemapping::TonyMcMapface,
-        ..default()
-    });
+        Tonemapping::TonyMcMapface,
+    ));
 }
 
 // Turns any user-supplied camera (labelled with `PixelatedCamera`)
@@ -139,9 +135,9 @@ fn configure_pixelated_camera(
     for (entity, mut camera) in &mut cameras {
         camera.order = -1;
         camera.target =
-            RenderTarget::Image(image.0.clone());
+            RenderTarget::Image(image.0.clone().into());
         commands
             .entity(entity)
-            .insert(pixelated_pass_layer.0);
+            .insert(pixelated_pass_layer.0.clone());
     }
 }

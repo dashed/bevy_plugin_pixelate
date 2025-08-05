@@ -3,9 +3,14 @@ use bevy::{
     prelude::*,
     render::{render_resource::{
         Extent3d, TextureDimension, TextureFormat,
-    }, view::ColorGrading}, core_pipeline::{clear_color::ClearColorConfig, prepass::{DepthPrepass, NormalPrepass}},
+    }, view::ColorGrading}, 
+    core_pipeline::{
+        prepass::{DepthPrepass, NormalPrepass},
+        tonemapping::Tonemapping,
+    },
 };
 use bevy_inspector_egui::quick::WorldInspectorPlugin;
+use bevy_inspector_egui::bevy_egui::EguiPlugin;
 use gen_04_pixels::{
     colors,
     pixelating_plugin::{
@@ -22,11 +27,10 @@ use std::f32::consts::PI;
 
 fn main() {
     App::new()
-        .add_plugins((
-            DefaultPlugins
-                .set(ImagePlugin::default_nearest()),
-            WorldInspectorPlugin::new(),
-        ))
+        .add_plugins(DefaultPlugins
+            .set(ImagePlugin::default_nearest()))
+        .add_plugins(EguiPlugin::default())
+        .add_plugins(WorldInspectorPlugin::new())
         .add_plugins(PixelatingPlugin)
         .add_systems(PostStartup, setup)
         .add_systems(
@@ -39,7 +43,7 @@ fn main() {
                 rotate,
             ),
         )
-        .insert_resource(Msaa::Off)
+        // Msaa is no longer a resource in Bevy 0.16
         .run();
 }
 
@@ -84,58 +88,52 @@ fn setup(
         },
     });
     let shapes = [
-        meshes.add(shape::Cube::default().into()),
-        meshes.add(shape::Box::default().into()),
-        meshes.add(shape::Capsule::default().into()),
-        meshes.add(shape::Torus::default().into()),
-        meshes.add(shape::Cylinder::default().into()),
-        meshes.add(
-            shape::Icosphere::default().try_into().unwrap(),
-        ),
-        meshes.add(shape::UVSphere::default().into()),
+        meshes.add(Cuboid::from_size(Vec3::splat(1.0))),
+        meshes.add(Cuboid::from_size(Vec3::new(1.0, 2.0, 1.0))),
+        meshes.add(Capsule3d::new(0.5, 2.0)),
+        meshes.add(Torus::new(0.75, 0.25)),
+        meshes.add(Cylinder::new(0.5, 1.0)),
+        meshes.add(Sphere::new(0.5).mesh().ico(5).unwrap()),
+        meshes.add(Sphere::new(0.5).mesh().uv(32, 18)),
     ];
 
     let num_shapes = shapes.len();
 
     for (i, shape) in shapes.into_iter().enumerate() {
         commands.spawn((
-            MaterialMeshBundle {
-                mesh: shape,
-                material: debug_material.clone(),
-                transform: Transform::from_xyz(
-                    -X_EXTENT / 2.
-                        + i as f32
-                            / (num_shapes - 1) as f32
-                            * X_EXTENT,
-                    2.0,
-                    0.0,
-                )
-                .with_rotation(
-                    Quat::from_rotation_x(-PI / 4.),
-                ),
-                ..default()
-            },
+            Mesh3d(shape),
+            MeshMaterial3d(debug_material.clone()),
+            Transform::from_xyz(
+                -X_EXTENT / 2.
+                    + i as f32
+                        / (num_shapes - 1) as f32
+                        * X_EXTENT,
+                2.0,
+                0.0,
+            )
+            .with_rotation(
+                Quat::from_rotation_x(-PI / 4.),
+            ),
             Shape,
-            pixelated_pass_layer.0
+            pixelated_pass_layer.0.clone()
         ));
     }
 
-    commands.spawn(PointLightBundle {
-        point_light: PointLight {
-            intensity: 4500.0,
+    commands.spawn((
+        PointLight {
+            intensity: 4500000.0,  // Updated for Bevy 0.16 intensity scale
             range: 100.,
             shadows_enabled: true,
             ..default()
         },
-        transform: Transform::from_xyz(8.0, 16.0, 8.0),
-        ..default()
-    });
+        Transform::from_xyz(8.0, 16.0, 8.0),
+    ));
 
     // ground plane
-    commands.spawn((MaterialMeshBundle {
-        mesh: meshes
-            .add(shape::Plane::from_size(50.0).into()),
-        material: pixelated.add(ExtendedMaterial {
+    commands.spawn((
+        Mesh3d(meshes
+            .add(Plane3d::default().mesh().size(50.0, 50.0))),
+        MeshMaterial3d(pixelated.add(ExtendedMaterial {
             base: StandardMaterial {
                 base_color: colors::BASE,
                 perceptual_roughness: 1.0,
@@ -144,37 +142,31 @@ fn setup(
             extension: PixelatedExtension {
                 quantize_steps: 15,
             },
-        }),
-        ..default()
-    }, pixelated_pass_layer.0));
+        })),
+        Transform::default(),
+        pixelated_pass_layer.0.clone()
+    ));
 
+    // The plugin automatically creates a main display camera
+    // We only need to create a camera for rendering TO the pixelated texture
+    // The plugin's configure_pixelated_camera function will automatically:
+    // - Set camera.order = -1
+    // - Set camera.target to render to pixelated texture
+    // - Add the correct render layer
     commands.spawn((
-        Camera3dBundle {
-            camera_3d: Camera3d {
-                clear_color: ClearColorConfig::Custom(
-                    colors::SKY,
-                ),
-                ..default()
-            }, 
-            camera: Camera {
-                hdr: true,
-                ..default()
-            },
-            transform: Transform::from_xyz(0.0, 6., 12.0)
+        Camera3d::default(),
+        Camera::default(),
+        // HDR is now a separate component in Bevy 0.16
+        Hdr,
+        Transform::from_xyz(0.0, 6., 12.0)
             .looking_at(Vec3::new(0., 1., 0.), Vec3::Y),
-            tonemapping: bevy::core_pipeline::tonemapping::Tonemapping::TonyMcMapface,
-            color_grading: ColorGrading {
-                post_saturation: 1.2,
-                ..default()
-            },
-            ..default()
-        },
+        Tonemapping::TonyMcMapface,
+        ColorGrading::default(),
         // depth prepass is required for pixelated.wgsl       
         DepthPrepass,
         // normal prepass is required for pixelated.wgsl
         NormalPrepass,
-        // PixelatedCamera causes this camera to be used to generate the
-        // pixelated scene
+        // PixelatedCamera causes this camera to render to the pixelated texture
         PixelatedCamera,
     ));
 }
@@ -184,7 +176,7 @@ fn rotate(
     time: Res<Time>,
 ) {
     for mut transform in &mut query {
-        transform.rotate_y(time.delta_seconds() / 2.);
+        transform.rotate_y(time.delta_secs() / 2.);
     }
 }
 
@@ -208,15 +200,16 @@ fn uv_debug_texture() -> Image {
         palette.rotate_right(4);
     }
 
-    Image::new_fill(
+    Image::new(
         Extent3d {
             width: TEXTURE_SIZE as u32,
             height: TEXTURE_SIZE as u32,
             depth_or_array_layers: 1,
         },
         TextureDimension::D2,
-        &texture_data,
+        texture_data.to_vec(),
         TextureFormat::Rgba8UnormSrgb,
+        bevy::render::render_asset::RenderAssetUsages::RENDER_WORLD,
     )
 }
 
