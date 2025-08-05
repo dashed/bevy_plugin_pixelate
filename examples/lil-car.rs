@@ -1,6 +1,5 @@
 use bevy::{
     core_pipeline::{
-        clear_color::ClearColorConfig,
         prepass::{DepthPrepass, NormalPrepass},
     },
     pbr::{
@@ -8,7 +7,7 @@ use bevy::{
         NotShadowReceiver,
     },
     prelude::*,
-    render::view::ColorGrading, gltf::GltfNode,
+    render::{view::{ColorGrading, RenderLayers}, camera::ClearColorConfig}, gltf::GltfNode,
 };
 use bevy_asset_loader::{asset_collection::AssetCollection, loading_state::{LoadingStateAppExt, LoadingState, config::ConfigureLoadingState}};
 use bevy_inspector_egui::quick::WorldInspectorPlugin;
@@ -46,7 +45,7 @@ fn main() {
             ),
         )
         .insert_resource(Msaa::Off)
-        .add_state::<MyStates>()
+        .init_state::<MyStates>()
         .add_loading_state(
             LoadingState::new(MyStates::AssetLoading)
                 .continue_to_state(MyStates::Next)
@@ -79,13 +78,12 @@ fn setup_camera(
     commands.spawn((
         Camera3dBundle {
             camera_3d: Camera3d {
-                clear_color: ClearColorConfig::Custom(
-                    colors::SKY,
-                ),
                 ..default()
             },
             camera: Camera {
-              
+                clear_color: ClearColorConfig::Custom(
+                    colors::SKY,
+                ),
                 hdr: true,
                 ..default()
             },
@@ -141,11 +139,7 @@ fn setup_scene(
     commands.spawn((
         MaterialMeshBundle {
             mesh: meshes.add(
-                Mesh::try_from(shape::Plane {
-                    size: 30.,
-                    subdivisions: 1,
-                })
-                .unwrap(),
+                Plane3d::default().mesh().size(30., 30.)
             ),
             transform: Transform::from_xyz(0.0, 0.0, 0.0)
                 .with_rotation(Quat::from_rotation_y(
@@ -169,7 +163,7 @@ fn setup_scene(
     commands.spawn((
         MaterialMeshBundle {
             mesh: meshes
-                .add(Mesh::from(shape::Cube { size: 1.0 })),
+                .add(Cuboid::new(1.0, 1.0, 1.0)),
             transform: Transform::from_xyz(6.0, 4., -20.0),
             material: pixelated.add(ExtendedMaterial {
                 base: StandardMaterial {
@@ -270,28 +264,25 @@ fn setup_lights(
             alpha: 1.,
         };
         commands
-            .spawn(PointLightBundle {
-                transform,
-                point_light: PointLight {
-                    // intensity: (),
-                    // range: (),
-                    color: light_color,
-                    shadows_enabled: true,
+            .spawn((
+                PointLightBundle {
+                    transform,
+                    point_light: PointLight {
+                        intensity: 30_000.0,  // Reduced from 1M lumens for colorful car scene
+                        range: 100.,
+                        color: light_color,
+                        shadows_enabled: true,
+                        ..default()
+                    },
                     ..default()
                 },
-                ..default()
-            })
+                RenderLayers::all(),
+            ))
             .with_children(|parent| {
                 parent.spawn((
                     MaterialMeshBundle {
                         mesh: meshes.add(
-                            Mesh::try_from(
-                                shape::UVSphere {
-                                    radius: 0.5,
-                                    ..default()
-                                },
-                            )
-                            .unwrap(),
+                            Sphere::new(0.5).mesh().uv(32, 18)
                         ),
 
                         material: materials.add(
@@ -314,28 +305,31 @@ fn setup_lights(
         color: Color::WHITE,
         brightness: 0.2,
     });
-    commands.spawn(DirectionalLightBundle {
-        directional_light: DirectionalLight {
-            illuminance: 10000.,
-            shadows_enabled: true,
+    commands.spawn((
+        DirectionalLightBundle {
+            directional_light: DirectionalLight {
+                illuminance: 10000.,
+                shadows_enabled: true,
+                ..default()
+            },
+            transform: Transform {
+                translation: Vec3::new(0.0, 20.0, 0.0),
+                rotation: Quat::from_rotation_x(-PI / 4.)
+                    + Quat::from_rotation_z(-PI),
+                ..default()
+            },
+            // The default cascade config is designed to handle large scenes.
+            // As this example has a much smaller world, we can tighten the shadow
+            // bounds for better visual quality.
+            // cascade_shadow_config: CascadeShadowConfigBuilder {
+            //     first_cascade_far_bound: 4.0,
+            //     maximum_distance: 1000.0,
+            //     ..default()
+            // }
+            // .into(),
             ..default()
         },
-        transform: Transform {
-            translation: Vec3::new(0.0, 20.0, 0.0),
-            rotation: Quat::from_rotation_x(-PI / 4.)
-                + Quat::from_rotation_z(-PI),
-            ..default()
-        },
-        // The default cascade config is designed to handle large scenes.
-        // As this example has a much smaller world, we can tighten the shadow
-        // bounds for better visual quality.
-        // cascade_shadow_config: CascadeShadowConfigBuilder {
-        //     first_cascade_far_bound: 4.0,
-        //     maximum_distance: 1000.0,
-        //     ..default()
-        // }
-        // .into(),
-        ..default()
-    });
+        RenderLayers::all(),
+    ));
 }
 

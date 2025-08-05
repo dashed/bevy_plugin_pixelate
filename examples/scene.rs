@@ -1,6 +1,5 @@
 use bevy::{
     core_pipeline::{
-        clear_color::ClearColorConfig,
         prepass::{DepthPrepass, NormalPrepass},
     },
     pbr::{
@@ -8,7 +7,7 @@ use bevy::{
         NotShadowReceiver, OpaqueRendererMethod,
     },
     prelude::*,
-    render::view::ColorGrading,
+    render::{view::{ColorGrading, RenderLayers}, camera::ClearColorConfig},
 };
 use bevy_inspector_egui::quick::WorldInspectorPlugin;
 use gen_04_pixels::{
@@ -56,13 +55,12 @@ fn setup_camera(
     commands.spawn((
         Camera3dBundle {
             camera_3d: Camera3d {
-                clear_color: ClearColorConfig::Custom(
-                    colors::SKY,
-                ),
                 ..default()
             },
             camera: Camera {
-              
+                clear_color: ClearColorConfig::Custom(
+                    colors::SKY,
+                ),
                 hdr: true,
                 ..default()
             },
@@ -117,7 +115,7 @@ fn setup_scene(
     commands.spawn((
         MaterialMeshBundle {
             mesh: meshes
-                .add(Mesh::from(shape::Cube { size: 1.0 })),
+                .add(Cuboid::new(1.0, 1.0, 1.0)),
             transform: Transform::from_xyz(6.0, 4., -20.0),
             material: pixelated.add(ExtendedMaterial {
                 base: StandardMaterial {
@@ -145,7 +143,7 @@ fn setup_scene(
     commands.spawn((
         MaterialMeshBundle {
             mesh: meshes
-                .add(Mesh::from(shape::Cube { size: 2.0 })),
+                .add(Cuboid::new(2.0, 2.0, 2.0)),
             transform: Transform::from_xyz(0.0, 0., 0.0),
             material: pixelated.add(ExtendedMaterial {
                 base: StandardMaterial {
@@ -172,13 +170,7 @@ fn setup_scene(
     ));
     commands.spawn((
         MaterialMeshBundle {
-            mesh: meshes.add(Mesh::from(shape::Torus {
-                radius: 4.,
-                ring_radius: 2.,
-                // subdivisions_segments: todo!(),
-                // subdivisions_sides: todo!(),
-                ..default()
-            })),
+            mesh: meshes.add(Torus::new(2., 4.)),
             transform: Transform::from_xyz(0.0, 0., 0.0),
             material: pixelated.add(ExtendedMaterial {
                 base: StandardMaterial {
@@ -205,11 +197,7 @@ fn setup_scene(
     ));
     commands.spawn((
         MaterialMeshBundle {
-            mesh: meshes.add(Mesh::from(shape::Cylinder {
-                radius: 2.,
-                height: 4.,
-                ..default()
-            })),
+            mesh: meshes.add(Cylinder::new(2., 4.)),
             transform: Transform::from_xyz(-15.0, 2., 0.0),
             material: pixelated.add(ExtendedMaterial {
                 base: StandardMaterial {
@@ -238,7 +226,7 @@ fn setup_scene(
     commands.spawn((
         MaterialMeshBundle {
             mesh: meshes
-                .add(Mesh::from(shape::Cube { size: 2.0 })),
+                .add(Cuboid::new(2.0, 2.0, 2.0)),
             transform: Transform::from_xyz(5.0, 4., -5.0),
             material: pixelated.add(ExtendedMaterial {
                 base: StandardMaterial {
@@ -267,9 +255,7 @@ fn setup_scene(
     for i in 0..10 {
         commands.spawn((
             MaterialMeshBundle {
-                mesh: meshes.add(Mesh::from(shape::Cube {
-                    size: 2.0,
-                })),
+                mesh: meshes.add(Cuboid::new(2.0, 2.0, 2.0)),
                 transform: Transform::from_xyz(
                     -8.0,
                     2. * i as f32 + 0.5,
@@ -306,10 +292,7 @@ fn setup_scene(
     }
     commands.spawn((
         MaterialMeshBundle {
-            mesh: meshes.add(Mesh::from(shape::UVSphere {
-                radius: 1.,
-                ..default()
-            })),
+            mesh: meshes.add(Sphere::new(1.).mesh().uv(32, 18)),
             transform: Transform::from_xyz(6.0, 4., 0.0),
             material: pixelated.add(ExtendedMaterial {
                 base: StandardMaterial {
@@ -338,11 +321,7 @@ fn setup_scene(
     commands.spawn((
         MaterialMeshBundle {
             mesh: meshes.add(
-                Mesh::try_from(shape::Plane {
-                    size: 30.,
-                    subdivisions: 1,
-                })
-                .unwrap(),
+                Plane3d::default().mesh().size(30., 30.)
             ),
             transform: Transform::from_xyz(0.0, 0.0, 0.0)
                 .with_rotation(Quat::from_rotation_y(
@@ -420,7 +399,8 @@ fn setup_scene(
             mesh: meshes.add(
                 // NOTE: for normal maps and depth maps to work, the mesh
                 // needs tangents generated.
-                Mesh::from(shape::Cube { size: 4.0 })
+                Cuboid::new(4.0, 4.0, 4.0)
+                    .mesh()
                     .with_generated_tangents()
                     .unwrap(),
             ),
@@ -446,28 +426,25 @@ fn setup_scene(
             alpha: 1.,
         };
         commands
-            .spawn(PointLightBundle {
-                transform,
-                point_light: PointLight {
-                    // intensity: (),
-                    // range: (),
-                    color: light_color,
-                    shadows_enabled: true,
+            .spawn((
+                PointLightBundle {
+                    transform,
+                    point_light: PointLight {
+                        intensity: 35_000.0,  // Reduced from 1M lumens for mixed objects scene
+                        range: 100.,
+                        color: light_color,
+                        shadows_enabled: true,
+                        ..default()
+                    },
                     ..default()
                 },
-                ..default()
-            })
+                RenderLayers::all(),
+            ))
             .with_children(|parent| {
                 parent.spawn((
                     MaterialMeshBundle {
                         mesh: meshes.add(
-                            Mesh::try_from(
-                                shape::UVSphere {
-                                    radius: 0.5,
-                                    ..default()
-                                },
-                            )
-                            .unwrap(),
+                            Sphere::new(0.5).mesh().uv(32, 18)
                         ),
 
                         material: materials.add(
@@ -490,27 +467,30 @@ fn setup_scene(
         color: Color::WHITE,
         brightness: 0.2,
     });
-    commands.spawn(DirectionalLightBundle {
-        directional_light: DirectionalLight {
-            illuminance: 10000.,
-            shadows_enabled: true,
+    commands.spawn((
+        DirectionalLightBundle {
+            directional_light: DirectionalLight {
+                illuminance: 10000.,
+                shadows_enabled: true,
+                ..default()
+            },
+            transform: Transform {
+                translation: Vec3::new(0.0, 20.0, 0.0),
+                rotation: Quat::from_rotation_x(-PI / 4.)
+                    + Quat::from_rotation_z(-PI),
+                ..default()
+            },
+            // The default cascade config is designed to handle large scenes.
+            // As this example has a much smaller world, we can tighten the shadow
+            // bounds for better visual quality.
+            // cascade_shadow_config: CascadeShadowConfigBuilder {
+            //     first_cascade_far_bound: 4.0,
+            //     maximum_distance: 1000.0,
+            //     ..default()
+            // }
+            // .into(),
             ..default()
         },
-        transform: Transform {
-            translation: Vec3::new(0.0, 20.0, 0.0),
-            rotation: Quat::from_rotation_x(-PI / 4.)
-                + Quat::from_rotation_z(-PI),
-            ..default()
-        },
-        // The default cascade config is designed to handle large scenes.
-        // As this example has a much smaller world, we can tighten the shadow
-        // bounds for better visual quality.
-        // cascade_shadow_config: CascadeShadowConfigBuilder {
-        //     first_cascade_far_bound: 4.0,
-        //     maximum_distance: 1000.0,
-        //     ..default()
-        // }
-        // .into(),
-        ..default()
-    });
+        RenderLayers::all(),
+    ));
 }
