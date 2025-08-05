@@ -6,7 +6,7 @@ use bevy::{
         camera::ClearColorConfig,
         render_asset::RenderAssetUsages,
         render_resource::{Extent3d, TextureDimension, TextureFormat},
-        view::{ColorGrading, RenderLayers},
+        view::{ColorGrading, ColorGradingGlobal, RenderLayers},
     },
 };
 use bevy_inspector_egui::quick::WorldInspectorPlugin;
@@ -96,7 +96,7 @@ fn setup(
                 ..default()
             },
             Shape,
-            pixelated_pass_layer.0,
+            pixelated_pass_layer.0.clone(),
         ));
     }
 
@@ -111,7 +111,7 @@ fn setup(
             transform: Transform::from_xyz(8.0, 16.0, 8.0),
             ..default()
         },
-        RenderLayers::all(), // Bevy 0.13: lights now default to layer(0) only, need all() for pixelated layer(1)
+        RenderLayers::from_layers(&[0, 1]), // Bevy 0.14: no more all(), explicitly list layers
     ));
 
     // ground plane
@@ -128,7 +128,7 @@ fn setup(
             }),
             ..default()
         },
-        pixelated_pass_layer.0,
+        pixelated_pass_layer.0.clone(),
     ));
 
     commands.spawn((
@@ -142,7 +142,10 @@ fn setup(
                 .looking_at(Vec3::new(0., 1., 0.), Vec3::Y),
             tonemapping: bevy::core_pipeline::tonemapping::Tonemapping::TonyMcMapface,
             color_grading: ColorGrading {
-                post_saturation: 1.2,
+                global: ColorGradingGlobal {
+                    post_saturation: 1.2,
+                    ..default()
+                },
                 ..default()
             },
             ..default()

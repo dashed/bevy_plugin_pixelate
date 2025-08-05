@@ -7,8 +7,9 @@ use bevy::{
         NotShadowReceiver,
     },
     prelude::*,
-    render::{view::{ColorGrading, RenderLayers}, camera::ClearColorConfig}, gltf::GltfNode,
+    render::{view::{ColorGrading, ColorGradingGlobal, RenderLayers}, camera::ClearColorConfig}, gltf::GltfNode,
 };
+use bevy::color::Lcha;
 use bevy_asset_loader::{asset_collection::AssetCollection, loading_state::{LoadingStateAppExt, LoadingState, config::ConfigureLoadingState}};
 use bevy_inspector_egui::quick::WorldInspectorPlugin;
 use bevy_scene_hook::{HookedSceneBundle,HookPlugin, SceneHook};
@@ -93,7 +94,10 @@ fn setup_camera(
             .looking_at(Vec3::new(0., 4., 0.), Vec3::Y),
             tonemapping: bevy::core_pipeline::tonemapping::Tonemapping::TonyMcMapface,
             color_grading: ColorGrading {
-                post_saturation: 1.8,
+                global: ColorGradingGlobal {
+                    post_saturation: 1.8,
+                    ..default()
+                },
                 ..default()
             },
             projection: Projection::Orthographic(OrthographicProjection{
@@ -157,7 +161,7 @@ fn setup_scene(
             }),
             ..default()
         },
-        pixelated_pass_layer.0,
+        pixelated_pass_layer.0.clone(),
     ));
     // cubes
     commands.spawn((
@@ -178,7 +182,7 @@ fn setup_scene(
             ..default()
         },
         Rotate,
-        pixelated_pass_layer.0,
+        pixelated_pass_layer.0.clone(),
     ));
     // commands.spawn((SceneBundle {
     //     scene: cars.taxi_scene.clone(),
@@ -204,7 +208,7 @@ fn setup_scene(
             let Some(_) = entity.get::<Handle<StandardMaterial>>() else {
                 return;
             };
-            cmds.insert(layer);
+            cmds.insert(layer.clone());
             // cmds.insert();
             // materials;
             // let std_material = mats.get(mat).expect("we should already have checked to see if there is a standardmaterial on this entity");
@@ -257,12 +261,12 @@ fn setup_lights(
             4.0,
             (i as f32 * 3.) - 15.,
         );
-        let light_color = Color::Lcha {
+        let light_color = Color::Lcha(Lcha {
             lightness: 1.,
             chroma: 1.,
             hue: 360. / 10. * i as f32,
             alpha: 1.,
-        };
+        });
         commands
             .spawn((
                 PointLightBundle {
@@ -276,7 +280,7 @@ fn setup_lights(
                     },
                     ..default()
                 },
-                RenderLayers::all(),
+                RenderLayers::from_layers(&[0, 1]),
             ))
             .with_children(|parent| {
                 parent.spawn((
@@ -296,7 +300,7 @@ fn setup_lights(
                     },
                     NotShadowCaster,
                     NotShadowReceiver,
-                    pixelated_pass_layer.0,
+                    pixelated_pass_layer.0.clone(),
                 ));
             });
     }
@@ -329,7 +333,7 @@ fn setup_lights(
             // .into(),
             ..default()
         },
-        RenderLayers::all(),
+        RenderLayers::from_layers(&[0, 1]),
     ));
 }
 

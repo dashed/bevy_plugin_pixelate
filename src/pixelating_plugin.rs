@@ -140,6 +140,6 @@ fn configure_pixelated_camera(
             RenderTarget::Image(image.0.clone());
         commands
             .entity(entity)
-            .insert(pixelated_pass_layer.0);
+            .insert(pixelated_pass_layer.0.clone());
     }
 }

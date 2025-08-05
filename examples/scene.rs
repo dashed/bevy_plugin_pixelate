@@ -7,9 +7,10 @@ use bevy::{
         NotShadowReceiver, OpaqueRendererMethod,
     },
     prelude::*,
-    render::{view::{ColorGrading, RenderLayers}, camera::ClearColorConfig},
+    render::{view::{ColorGrading, ColorGradingGlobal, RenderLayers}, camera::ClearColorConfig},
 };
 use bevy_inspector_egui::quick::WorldInspectorPlugin;
+use bevy::color::Lcha;
 use gen_04_pixels::{
     colors,
     pixelating_plugin::{
@@ -70,7 +71,10 @@ fn setup_camera(
             .looking_at(Vec3::new(0., 4., 0.), Vec3::Y),
             tonemapping: bevy::core_pipeline::tonemapping::Tonemapping::TonyMcMapface,
             color_grading: ColorGrading {
-                post_saturation: 1.8,
+                global: ColorGradingGlobal {
+                    post_saturation: 1.8,
+                    ..default()
+                },
                 ..default()
             },
             projection: Projection::Orthographic(OrthographicProjection{
@@ -138,7 +142,7 @@ fn setup_scene(
             ..default()
         },
         Rotate,
-        pixelated_pass_layer.0,
+        pixelated_pass_layer.0.clone(),
     ));
     commands.spawn((
         MaterialMeshBundle {
@@ -166,7 +170,7 @@ fn setup_scene(
             ..default()
         },
         Rotate,
-        pixelated_pass_layer.0,
+        pixelated_pass_layer.0.clone(),
     ));
     commands.spawn((
         MaterialMeshBundle {
@@ -193,7 +197,7 @@ fn setup_scene(
             ..default()
         },
         Rotate,
-        pixelated_pass_layer.0,
+        pixelated_pass_layer.0.clone(),
     ));
     commands.spawn((
         MaterialMeshBundle {
@@ -211,7 +215,7 @@ fn setup_scene(
                     // Note: to run in deferred mode, you must also add a `DeferredPrepass` component to the camera and either
                     // change the above to `OpaqueRendererMethod::Deferred` or add the `DefaultOpaqueRendererMethod` resource.
                     perceptual_roughness: 1.0,
-                    emissive: colors::SAPPHIRE,
+                    emissive: colors::SAPPHIRE.into(),
                     ..Default::default()
                 },
                 extension: PixelatedExtension {
@@ -221,7 +225,7 @@ fn setup_scene(
             ..default()
         },
         // Rotate,
-        pixelated_pass_layer.0,
+        pixelated_pass_layer.0.clone(),
     ));
     commands.spawn((
         MaterialMeshBundle {
@@ -249,7 +253,7 @@ fn setup_scene(
             ..default()
         },
         Rotate,
-        pixelated_pass_layer.0,
+        pixelated_pass_layer.0.clone(),
     ));
 
     for i in 0..10 {
@@ -287,7 +291,7 @@ fn setup_scene(
                 ..default()
             },
             // Rotate,
-            pixelated_pass_layer.0,
+            pixelated_pass_layer.0.clone(),
         ));
     }
     commands.spawn((
@@ -315,7 +319,7 @@ fn setup_scene(
             ..default()
         },
         Rotate,
-        pixelated_pass_layer.0,
+        pixelated_pass_layer.0.clone(),
     ));
 
     commands.spawn((
@@ -361,7 +365,7 @@ fn setup_scene(
             ..default()
         },
         // ShadowR
-        pixelated_pass_layer.0,
+        pixelated_pass_layer.0.clone(),
     ));
 
     let parallax_material =
@@ -399,15 +403,12 @@ fn setup_scene(
             mesh: meshes.add(
                 // NOTE: for normal maps and depth maps to work, the mesh
                 // needs tangents generated.
-                Cuboid::new(4.0, 4.0, 4.0)
-                    .mesh()
-                    .with_generated_tangents()
-                    .unwrap(),
+                Cuboid::new(4.0, 4.0, 4.0),
             ),
             material: parallax_material.clone(),
             ..default()
         },
-        pixelated_pass_layer.0,
+        pixelated_pass_layer.0.clone(),
         Rotate,
     ));
 
@@ -419,12 +420,12 @@ fn setup_scene(
             4.0,
             (i as f32 * 3.) - 15.,
         );
-        let light_color = Color::Lcha {
+        let light_color = Color::Lcha(Lcha {
             lightness: 1.,
             chroma: 1.,
             hue: 360. / 10. * i as f32,
             alpha: 1.,
-        };
+        });
         commands
             .spawn((
                 PointLightBundle {
@@ -438,7 +439,7 @@ fn setup_scene(
                     },
                     ..default()
                 },
-                RenderLayers::all(),
+                RenderLayers::from_layers(&[0, 1]),
             ))
             .with_children(|parent| {
                 parent.spawn((
@@ -458,7 +459,7 @@ fn setup_scene(
                     },
                     NotShadowCaster,
                     NotShadowReceiver,
-                    pixelated_pass_layer.0,
+                    pixelated_pass_layer.0.clone(),
                 ));
             });
     }
@@ -491,6 +492,6 @@ fn setup_scene(
             // .into(),
             ..default()
         },
-        RenderLayers::all(),
+        RenderLayers::from_layers(&[0, 1]),
     ));
 }
