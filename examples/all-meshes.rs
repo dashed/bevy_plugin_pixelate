@@ -104,6 +104,7 @@ fn setup(
             intensity: 700_000.0, // Reduced from 1M lumens for better indoor lighting
             range: 100.,
             shadows_enabled: true,
+            affects_lightmapped_mesh_diffuse: true,
             ..default()
         },
         Transform::from_xyz(8.0, 16.0, 8.0),

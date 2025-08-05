@@ -6,7 +6,7 @@ edition = "2021"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-bevy = { version = "0.15.3", features = ["file_watcher"] }
-bevy-inspector-egui = "0.30"
-bevy_asset_loader = { version = "0.22", features = ["3d"] }
-bevy-scene-hook = { git = "https://github.com/AlephCubed/bevy-scene-hook", branch = "main" }
+bevy = { version = "0.16.1", features = ["file_watcher"] }
+bevy-inspector-egui = "0.32"
+bevy_asset_loader = { version = "0.23", features = ["3d"] }
+bevy-scene-hook = { git = "https://github.com/Cyannide/bevy-scene-hook", branch = "bevy-0.16" }

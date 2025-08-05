@@ -13,7 +13,7 @@ use bevy::{
 use bevy::color::Lcha;
 use bevy_asset_loader::{asset_collection::AssetCollection, loading_state::{LoadingStateAppExt, LoadingState, config::ConfigureLoadingState}};
 use bevy_inspector_egui::quick::WorldInspectorPlugin;
-use bevy_scene_hook::{HookedSceneBundle,HookPlugin, SceneHook};
+use bevy_scene_hook::{HookedSceneRoot, HookPlugin, SceneHook};
 use gen_04_pixels::{
     colors,
     pixelating_plugin::{
@@ -167,7 +167,7 @@ fn setup_scene(
     let layer = pixelated_pass_layer.0.clone();
    
     commands.spawn((
-        HookedSceneBundle {
+        HookedSceneRoot {
             scene: SceneRoot(cars.taxi_scene.clone()),
             hook: SceneHook::new(move |entity, cmds| {
                 // only operate on entities with a material component
@@ -230,6 +230,7 @@ fn setup_lights(
                     range: 100.,
                     color: light_color,
                     shadows_enabled: true,
+                    affects_lightmapped_mesh_diffuse: true,
                     ..default()
                 },
                 transform,
@@ -255,11 +256,13 @@ fn setup_lights(
     commands.insert_resource(AmbientLight {
         color: Color::WHITE,
         brightness: 0.2,
+        affects_lightmapped_meshes: true,
     });
     commands.spawn((
         DirectionalLight {
             illuminance: 10000.,
             shadows_enabled: true,
+            affects_lightmapped_mesh_diffuse: true,
             ..default()
         },
         Transform {

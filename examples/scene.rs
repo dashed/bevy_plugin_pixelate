@@ -393,6 +393,7 @@ fn setup_scene(
                     range: 100.,
                     color: light_color,
                     shadows_enabled: true,
+                    affects_lightmapped_mesh_diffuse: true,
                     ..default()
                 },
                 transform,
@@ -421,11 +422,13 @@ fn setup_scene(
     commands.insert_resource(AmbientLight {
         color: Color::WHITE,
         brightness: 0.2,
+        affects_lightmapped_meshes: true,
     });
     commands.spawn((
         DirectionalLight {
             illuminance: 10000.,
             shadows_enabled: true,
+            affects_lightmapped_mesh_diffuse: true,
             ..default()
         },
         Transform {

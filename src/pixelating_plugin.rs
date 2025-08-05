@@ -135,7 +135,7 @@ fn configure_pixelated_camera(
     for (entity, mut camera) in &mut cameras {
         camera.order = -1;
         camera.target =
-            RenderTarget::Image(image.0.clone());
+            RenderTarget::Image(image.0.clone().into());
         commands
             .entity(entity)
             .insert(pixelated_pass_layer.0.clone());
