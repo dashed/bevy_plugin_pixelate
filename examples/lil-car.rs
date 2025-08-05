@@ -8,7 +8,7 @@ use bevy::{
         NotShadowReceiver,
     },
     prelude::*,
-    render::{view::{ColorGrading, ColorGradingGlobal, RenderLayers}, camera::ClearColorConfig}, gltf::GltfNode,
+    render::{view::{ColorGrading, ColorGradingGlobal, RenderLayers}, camera::ClearColorConfig},
 };
 use bevy::color::Lcha;
 use bevy_asset_loader::{asset_collection::AssetCollection, loading_state::{LoadingStateAppExt, LoadingState, config::ConfigureLoadingState}};
@@ -58,8 +58,6 @@ fn main() {
 
 #[derive(AssetCollection, Resource)]
 struct CarAssets {
-    #[asset(path = "car-kit/taxi.glb#Node0")]
-    taxi: Handle<GltfNode>,
     #[asset(path = "car-kit/taxi.glb#Scene0")]
     taxi_scene: Handle<Scene>,
 }
@@ -114,7 +112,6 @@ fn setup_camera(
 fn setup_scene(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
-    materials: Res<Assets<StandardMaterial>>,
     mut pixelated: ResMut<
         Assets<
             ExtendedMaterial<
@@ -123,9 +120,7 @@ fn setup_scene(
             >,
         >,
     >,
-    asset_server: Res<AssetServer>,
     pixelated_pass_layer: Res<PixelatedPassLayer>,
-    nodes: Res<Assets<GltfNode>>,
     cars: Res<CarAssets>
 ) {
     commands.spawn((
@@ -171,39 +166,23 @@ fn setup_scene(
     // }, pixelated_pass_layer.0));
     let layer = pixelated_pass_layer.0.clone();
    
-    commands.spawn((HookedSceneBundle {
-        scene: SceneBundle {
-            scene: cars.taxi_scene.clone(),
-            transform: Transform::from_xyz(0.,0.,0.,)
-                .with_rotation(Quat::from_rotation_y(
-                    -FRAC_PI_4,
-                )),
-            ..default()
+    commands.spawn((
+        HookedSceneBundle {
+            scene: SceneRoot(cars.taxi_scene.clone()),
+            hook: SceneHook::new(move |entity, cmds| {
+                // only operate on entities with a material component
+                let Some(_) = entity.get::<MeshMaterial3d<StandardMaterial>>() else {
+                    return;
+                };
+                cmds.insert(layer.clone());
+            }),
         },
-        hook: SceneHook::new(move |entity, cmds| {
-            // only operate on entities with a `Handle<StandardMaterial>`.
-            let Some(_) = entity.get::<Handle<StandardMaterial>>() else {
-                return;
-            };
-            cmds.insert(layer.clone());
-            // cmds.insert();
-            // materials;
-            // let std_material = mats.get(mat).expect("we should already have checked to see if there is a standardmaterial on this entity");
-            // mats;
-            
-            // match entity.get::<Name>().map(|t|t.as_str()) {
-            //     // Some("Pile") => cmds.insert(Pile(PileType::Drawing)),
-            //     // Some("Card") => cmds.insert(Card),
-            //     name => {
-            //         dbg!(name);
-                    
-            //         cmds
-            //     }
-            // };
-        }),
-    },
-    CircleRotate
-));
+        Transform::from_xyz(0.,0.,0.,)
+            .with_rotation(Quat::from_rotation_y(
+                -FRAC_PI_4,
+            )),
+        CircleRotate
+    ));
 // let taxi: Handle<GltfNode> = asset_server.load("car-kit/taxi.glb#Node0");
 // let taxi = nodes.get(&cars.taxi).expect("a taxi");
 // dbg!(&taxi);
